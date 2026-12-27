@@ -52,6 +52,26 @@ describe("snapshot tras", () => {
     for (const lift of ["Pardatschgratbahn", "Silvrettabahn I", "Mullerbahn"]) expect(lifts).toContain(lift);
   });
 
+  it("każdy wyciąg osobowy ma oficjalne godziny zimowe, a zip_line nie ma godzin", () => {
+    const data = normalizeSkiData(elements as never);
+    const passengerLifts = data.lifts.features.filter((feature) => feature.properties.aerialway !== "zip_line");
+    expect(passengerLifts).toHaveLength(47);
+    expect(passengerLifts.filter((feature) => !feature.properties.openingHours).map((feature) => feature.properties.name)).toEqual([]);
+    const zipLines = data.lifts.features.filter((feature) => feature.properties.aerialway === "zip_line");
+    expect(zipLines.length).toBeGreaterThan(0);
+    expect(zipLines.every((feature) => feature.properties.openingHours === "")).toBe(true);
+
+    const hoursByName = new Map(passengerLifts.map((feature) => [feature.properties.name, feature.properties.openingHours]));
+    expect(hoursByName.get("Silvrettabahn I")).toBe("08:30–17:00");
+    expect(hoursByName.get("Höllbodenbahn")).toBe("09:00–16:30");
+    expect(hoursByName.get("Gampenbahn")).toBe("09:30–16:00");
+    expect(hoursByName.get("Twinliner")).toBe("08:15–17:00");
+    expect(hoursByName.get("Alp Trida Sattelbahn")).toBe("08:30–16:00");
+    expect(hoursByName.get("Musellalift")).toBe("09:30–12:00, 13:00–16:00");
+    expect(hoursByName.get("P3")).toBe("09:30–12:00, 13:00–16:00");
+    expect(hoursByName.get("Förderband Übungsareal")).toBe("09:00–16:00");
+  });
+
   it("normalizacja odsiewa wyciągi w statusie projektu, budowy i liny techniczne", () => {
     const data = normalizeSkiData(elements as never);
     const inactive = data.lifts.features

@@ -1087,7 +1087,7 @@ function MapViewContent() {
             <b>{selected.difficulty === "unknown" ? "Trudność nieznana" : selected.difficulty}{selected.warning ? " · ostrzeżenie" : ""}</b>
             {groomingLabel(selected.grooming) && <small>{groomingLabel(selected.grooming)}</small>}
           </span>}
-          {selected.kind !== "parking" && <span className="map-feature-opening-hours"><small>Godziny</small><b>{selected.openingHours || "brak danych"}</b></span>}
+          {selected.kind !== "parking" && selected.openingHours.trim() !== "" && <span className="map-feature-opening-hours"><small>Godziny</small><b>{selected.openingHours}</b></span>}
           {selected.kind !== "parking" && <div className="map-feature-metrics">
             <span title="Długość"><Icon name="ruler" size={14} /><b>{formatDistance(selected.lengthM)}</b></span>
             <span title="Różnica wysokości"><Icon name="mountain" size={14} /><b>{formatElevationDifference(selected.elevationDifferenceM)}</b></span>

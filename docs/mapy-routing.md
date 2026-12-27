@@ -149,6 +149,14 @@ Geometria:
 - zamknięta geometria trasy z co najmniej czterema punktami jest `Polygon`;
 - pozostała geometria trasy jest `LineString`.
 
+Godziny otwarcia wyciągów są statyczne i offline — `web/src/lib/liftHours.ts`
+(zima 2026/27, okres 26.11.2026–27.03.2027, sprawdzone 27.12.2026 w
+`ischgl.com` i `samnaun.ch`). `normalizeSkiData` przypisuje je po `ref` w OSM
+(A1/A3 obejmują po dwa odcinki), a wyjątki bez `ref` po nazwie (`P3`,
+`Förderband Übungsareal`). Tag `opening_hours` Way'a wyciągu jest tylko
+fallbackiem; węzły stacji OSM nie są pobierane. Odcinki `zip_line` (SKYFLY) nie
+mają godzin. Tabelę aktualizuje się ręcznie raz na sezon.
+
 ## 4. Filtrowanie tras
 
 Pozostają tylko elementy:
@@ -435,8 +443,11 @@ pokazuje wtedy surowego błędu Web Bluetooth, a trasa dosyła się po ponownym
 połączeniu. Dalsza droga trasy (Szusownik -> HudRekaw) i rysowanie są w
 `docs/hud-rekaw.md`.
 
-Karta zaznaczonej trasy pokazuje `opening_hours`, `grooming`, długość oraz bezwzględną różnicę
-między najniższą i najwyższą próbką geometrii z DEM. Statystyki liczone są dla
+Karta zaznaczonej trasy/wyciągu pokazuje wiersz „Godziny” tylko gdy `openingHours`
+jest niepuste (wyciągi z tabeli `liftHours.ts`, trasy z `opening_hours` OSM; przy
+braku danych wiersz znika). Karta trasy pokazuje dodatkowo `grooming`; karta trasy
+i wyciągu — długość oraz bezwzględną różnicę między najniższą i najwyższą próbką
+geometrii z DEM. Statystyki liczone są dla
 całej trasy zgrupowanej po `site + label` (wszystkie odcinki OSM tej samej
 trasy), a nie tylko dla klikniętego lub pierwszego odcinka — dotyczy to
 długości, różnicy wysokości i średniego nachylenia. Ma również przycisk

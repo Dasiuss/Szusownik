@@ -29,6 +29,51 @@ describe("normalizeSkiData", () => {
     expect(data.lines.length).toBe(3); // way/1, way/2, way/5
   });
 
+  it("przypisuje wyciągom oficjalne godziny, a trasom opening_hours z OSM", () => {
+    const dataWithHours = normalizeSkiData([
+      {
+        type: "way",
+        id: 10,
+        tags: { aerialway: "gondola", name: "Silvrettabahn I", ref: "A1" },
+        geometry: [{ lon: 10.3, lat: 47.0 }, { lon: 10.31, lat: 46.99 }],
+      },
+      {
+        type: "way",
+        id: 11,
+        tags: { aerialway: "chair_lift", name: "Lift bez tabeli", ref: "ZZ", opening_hours: "Mo-Su 08:00-15:00" },
+        geometry: [{ lon: 10.3, lat: 47.0 }, { lon: 10.31, lat: 46.99 }],
+      },
+      {
+        type: "way",
+        id: 12,
+        tags: { "piste:type": "downhill", name: "Trasa z godzinami", opening_hours: " Mo-Su 08:00-16:00 " },
+        geometry: [{ lon: 10.3, lat: 47.0 }, { lon: 10.31, lat: 46.99 }],
+      },
+      {
+        type: "way",
+        id: 13,
+        tags: { aerialway: "gondola", name: "Silvrettabahn I", ref: "A1", opening_hours: "Mo-Su 08:00-20:00" },
+        geometry: [{ lon: 10.3, lat: 47.0 }, { lon: 10.31, lat: 46.99 }],
+      },
+      {
+        type: "way",
+        id: 14,
+        tags: { aerialway: "zip_line", name: "SKYFLY", ref: "A1", opening_hours: "Mo-Su 08:00-18:00" },
+        geometry: [{ lon: 10.3, lat: 47.0 }, { lon: 10.31, lat: 46.99 }],
+      },
+    ]);
+    const hours = (uid: string) => {
+      const feature = [...dataWithHours.lifts.features, ...dataWithHours.pistes.features]
+        .find((candidate) => candidate.properties.uid === uid);
+      return feature?.properties.openingHours;
+    };
+    expect(hours("way/10")).toBe("08:30–17:00");
+    expect(hours("way/11")).toBe("Mo-Su 08:00-15:00");
+    expect(hours("way/12")).toBe("Mo-Su 08:00-16:00");
+    expect(hours("way/13")).toBe("08:30–17:00");
+    expect(hours("way/14")).toBe("");
+  });
+
   it("deduplikuje cechy po uid", () => {
     const duplicated = normalizeSkiData(
       [...overpassElements(), ...overpassElements()],

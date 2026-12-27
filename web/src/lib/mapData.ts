@@ -1,4 +1,5 @@
 import { clipLineToRect, clipRingToRect, type TileRect } from "./tileClip.ts";
+import { liftOpeningHours } from "./liftHours.ts";
 
 export type Position = [number, number];
 
@@ -152,6 +153,12 @@ function propertiesFor(element: OverpassElement, routeKind: "piste" | "lift", si
   const tags = element.tags ?? {};
   const difficulty = routeKind === "piste" ? difficultyFor(tags) : "unknown";
   const grooming = tags["piste:grooming"] ?? tags.grooming ?? "";
+  // Wyciągi: oficjalna tabela zimowa (offline), zip_line zawsze bez godzin; trasy: tag OSM.
+  const openingHours = routeKind === "lift"
+    ? tags.aerialway === "zip_line"
+      ? ""
+      : (liftOpeningHours(tags) || tags.opening_hours || "").trim()
+    : (tags.opening_hours ?? "").trim();
   return {
     uid: `${element.type}/${element.id}`,
     label: routeKind === "piste" ? labelFor(tags) : tags.name ?? tags.ref ?? "Wyciąg",
@@ -164,7 +171,7 @@ function propertiesFor(element: OverpassElement, routeKind: "piste" | "lift", si
     warning: grooming === "backcountry" || grooming === "mogul",
     site,
     aerialway: tags.aerialway ?? "",
-    openingHours: tags.opening_hours ?? "",
+    openingHours,
     routeKind,
   };
 }
