@@ -2,8 +2,11 @@
 
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
 #include <math.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "../config/config.h"
 #include "../core/hud_format.h"
@@ -16,6 +19,27 @@ namespace {
 // loop(); tablica ~220 x 20 B (~4,4 KB) na stosie przepełnia go i resetuje
 // urządzenie przy pierwszej ramce `U` (pełny stan HUD). Tak samo trzymał ją odbiornik DisplayTest.
 MapLabelBox gLabelCandidates[MAP_MAX_CANDIDATES];
+
+// Ikona wysokości w ekranie statystyk: góra z poszarpaną czapą śnieżną
+// (18×16 px). 0 = tło, 1 = kontur (CYAN), 2 = czapa (WHITE).
+const uint8_t kAltIcon[16][18] PROGMEM = {
+    {0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 1, 0, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 1, 2, 2, 0, 2, 2, 2, 1, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 2, 2, 1, 0, 0, 0, 0, 0},
+    {0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 2, 2, 1, 0, 0, 0, 0},
+    {0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0},
+    {0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0},
+    {0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
+    {0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0},
+    {0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0},
+    {0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+};
 
 void copyLabelText(char* buffer, uint8_t bufferSize, uint16_t offset, uint8_t length) {
   uint8_t count = length;
@@ -355,130 +379,191 @@ bool Display::drawMap(const HudState& state, const HudRoute& route, bool force) 
   return true;
 }
 
-void Display::drawArrow(int16_t centerX, int16_t centerY, int16_t angle, float tipLength,
-                        float baseLength, uint16_t color) {
-  const float radians = angle * PI / 180.0f;
-  const int16_t tipX = centerX + static_cast<int16_t>(sinf(radians) * tipLength);
-  const int16_t tipY = centerY - static_cast<int16_t>(cosf(radians) * tipLength);
-  const int16_t leftX = centerX + static_cast<int16_t>(sinf(radians + 2.45f) * baseLength);
-  const int16_t leftY = centerY - static_cast<int16_t>(cosf(radians + 2.45f) * baseLength);
-  const int16_t rightX = centerX + static_cast<int16_t>(sinf(radians - 2.45f) * baseLength);
-  const int16_t rightY = centerY - static_cast<int16_t>(cosf(radians - 2.45f) * baseLength);
-
-  tft_.drawLine(centerX, centerY, tipX, tipY, color);
-  tft_.drawLine(tipX, tipY, leftX, leftY, color);
-  tft_.drawLine(tipX, tipY, rightX, rightY, color);
+void Display::drawAltIcon() {
+  tft_.startWrite();
+  for (int16_t y = 0; y < 16; y++) {
+    for (int16_t x = 0; x < 18; x++) {
+      const uint8_t pixel = pgm_read_byte(&kAltIcon[y][x]);
+      if (pixel == 1) {
+        tft_.writePixel(4 + x, 2 + y, COLOR_CYAN);
+      } else if (pixel == 2) {
+        tft_.writePixel(4 + x, 2 + y, COLOR_WHITE);
+      }
+    }
+  }
+  tft_.endWrite();
 }
 
-void Display::drawLabel(const char* text, int16_t x, int16_t baseline, uint16_t color) {
-  tft_.setFont(&FreeSans9pt7b);
+void Display::drawClassicCentered(const char* text, int16_t centerX, int16_t baseline,
+                                  uint16_t color) {
+  const int16_t len = static_cast<int16_t>(strlen(text));
+  if (len <= 0) return;
+  tft_.setFont(NULL);
+  tft_.setTextSize(1);
   tft_.setTextColor(color);
-  tft_.setCursor(x, baseline);
+  tft_.setCursor(static_cast<int16_t>(centerX - (3 * len - 1)),
+                 static_cast<int16_t>(baseline - 6));
   tft_.print(text);
 }
 
-void Display::drawValueRight(const char* text, int16_t right, int16_t baseline, uint16_t color) {
-  tft_.setFont(&FreeSansBold12pt7b);
-  int16_t boundX = 0;
-  int16_t boundY = 0;
-  uint16_t boundW = 0;
-  uint16_t boundH = 0;
-  tft_.getTextBounds(text, 0, 0, &boundX, &boundY, &boundW, &boundH);
+void Display::drawFontLeft(const GFXfont* font, const char* text, int16_t left, int16_t baseline,
+                           uint16_t color, uint8_t size) {
+  tft_.setFont(font);
+  tft_.setTextSize(size);
+  int16_t x1 = 0, y1 = 0;
+  uint16_t w = 0, h = 0;
+  tft_.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
   tft_.setTextColor(color);
-  tft_.setCursor(right - static_cast<int16_t>(boundW), baseline);
+  tft_.setCursor(static_cast<int16_t>(left - x1), baseline);
   tft_.print(text);
+}
+
+void Display::drawFontRight(const GFXfont* font, const char* text, int16_t right, int16_t baseline,
+                            uint16_t color, uint8_t size) {
+  tft_.setFont(font);
+  tft_.setTextSize(size);
+  int16_t x1 = 0, y1 = 0;
+  uint16_t w = 0, h = 0;
+  tft_.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  tft_.setTextColor(color);
+  const int16_t inkRight = static_cast<int16_t>(x1 + static_cast<int16_t>(w) - 1);
+  tft_.setCursor(static_cast<int16_t>(right - inkRight), baseline);
+  tft_.print(text);
+}
+
+void Display::drawFontCentered(const GFXfont* font, const char* text, int16_t centerX,
+                               int16_t baseline, uint16_t color, uint8_t size) {
+  tft_.setFont(font);
+  tft_.setTextSize(size);
+  int16_t x1 = 0, y1 = 0;
+  uint16_t w = 0, h = 0;
+  tft_.getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+  tft_.setTextColor(color);
+  const int16_t centerOffset = static_cast<int16_t>(x1 + static_cast<int16_t>((w - 1) / 2));
+  tft_.setCursor(static_cast<int16_t>(centerX - centerOffset), baseline);
+  tft_.print(text);
+}
+
+void Display::drawStatsTop(const HudState& state, bool fresh) {
+  tft_.fillRect(0, 0, TFT_WIDTH, 22, COLOR_BG);
+  if (!fresh) {
+    drawFontCentered(&FreeSans9pt7b, "BRAK SZUSOWNIKA", 120, 18, COLOR_ORANGE);
+    return;
+  }
+  drawAltIcon();
+  if (!state.hasPosition) {
+    drawFontLeft(&FreeSans9pt7b, "BRAK GPS", 26, 18, COLOR_ORANGE);
+  } else {
+    char alt[8];
+    snprintf(alt, sizeof(alt), "%u", static_cast<unsigned>(state.altitudeM));
+    drawFontLeft(&FreeSansBold12pt7b, alt, 26, 18, COLOR_WHITE);
+  }
+  char clock[8];
+  hudFormatClock(state.clockMinutes, clock, sizeof(clock));
+  drawFontRight(&FreeSansBold12pt7b, clock, 236, 18, COLOR_WHITE);
+}
+
+void Display::drawStatsSpeed(uint16_t speed, uint16_t color) {
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(speed));
+  tft_.fillRect(0, 22, TFT_WIDTH, 109, COLOR_BG);
+  drawFontCentered(&FreeSansBold24pt7b, buf, 120, 124, color, 3);
+}
+
+void Display::drawStatsValue(const char* value, const char* unit, int16_t centerX,
+                             int16_t baseline, uint16_t valueColor, uint16_t unitColor) {
+  tft_.setFont(&FreeSansBold18pt7b);
+  tft_.setTextSize(1);
+  int16_t vx = 0, vy = 0;
+  uint16_t vw = 0, vh = 0;
+  tft_.getTextBounds(value, 0, 0, &vx, &vy, &vw, &vh);
+  const int16_t numW = static_cast<int16_t>(vw);
+  const int16_t unitLen = unit != nullptr ? static_cast<int16_t>(strlen(unit)) : 0;
+  const int16_t unitW = unitLen > 0 ? static_cast<int16_t>(unitLen * 6 - 1) : 0;
+  const int16_t gap = unitW > 0 ? 4 : 0;
+  const int16_t total = static_cast<int16_t>(numW + gap + unitW);
+  const int16_t left = static_cast<int16_t>(centerX - (total - 1) / 2);
+
+  tft_.setTextColor(valueColor);
+  tft_.setCursor(static_cast<int16_t>(left - vx), baseline);
+  tft_.print(value);
+
+  if (unitW > 0) {
+    tft_.setFont(NULL);
+    tft_.setTextSize(1);
+    tft_.setTextColor(unitColor);
+    tft_.setCursor(static_cast<int16_t>(left + numW + gap),
+                   static_cast<int16_t>(baseline - 6));
+    tft_.print(unit);
+  }
 }
 
 void Display::drawStatsLayout() {
   tft_.fillScreen(COLOR_BG);
-  drawLabel("SPD", 14, 36, COLOR_CYAN);
-  drawLabel("REM", 14, 150, COLOR_ORANGE);
-  drawLabel("MAX", 14, 188, COLOR_VIOLET);
-  drawLabel("TOT", 14, statTotBaseline_, COLOR_YELLOW);
-  tft_.drawFastHLine(12, 114, TFT_WIDTH - 24, COLOR_DARK);
+  tft_.drawFastVLine(120, 132, TFT_HEIGHT - 132, COLOR_GRAY);
+  drawClassicCentered("MAX ZJAZDU", 61, 146, COLOR_VIOLET_BRIGHT);
+  drawClassicCentered("CZAS ZJAZDU", 61, 200, COLOR_ORANGE);
+  drawClassicCentered("MAX DNIA", 181, 146, COLOR_RED);
+  drawClassicCentered("DYSTANS", 181, 200, COLOR_YELLOW);
   layoutDrawn_ = true;
 }
 
-void Display::drawSpeedValue(uint16_t color) {
-  char buf[8];
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(lastSpeed_));
-  tft_.fillRect(4, 50, 138, 54, COLOR_BG);
-  tft_.setFont(&FreeSansBold24pt7b);
-  tft_.setTextColor(color);
-  tft_.setCursor(14, 92);
-  tft_.print(buf);
-}
-
-void Display::drawRowValue(uint16_t value, int16_t baseline, uint16_t color) {
-  char buf[8];
-  snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(value));
-  tft_.fillRect(150, baseline - 22, 86, 30, COLOR_BG);
-  drawValueRight(buf, 226, baseline, color);
-}
-
-void Display::drawTotalValue(uint16_t tenthsKm, int16_t baseline, uint16_t color) {
-  char buf[10];
-  hudFormatTenthsKm(tenthsKm, buf, sizeof(buf));
-  tft_.fillRect(150, baseline - 22, 86, 30, COLOR_BG);
-  drawValueRight(buf, 226, baseline, color);
-}
-
-void Display::drawNavArrow(bool fresh) {
-  tft_.fillRect(140, 18, 94, 92, COLOR_BG);
-  tft_.drawCircle(186, 64, 44, fresh ? COLOR_GREEN : COLOR_DARK);
-  drawArrow(186, 64, fresh ? lastAngle_ : 0, 30.0f, 22.0f, fresh ? COLOR_GREEN : COLOR_GRAY);
-}
-
-void Display::drawLinkDot(bool fresh) {
-  tft_.fillRect(10, 8, 16, 16, COLOR_BG);
-  tft_.fillCircle(18, 16, 5, fresh ? COLOR_GREEN : COLOR_RED);
-}
-
-void Display::updateStats(const HudState& state, const HudRoute& route, bool fresh) {
-  const uint16_t valueColor = fresh ? COLOR_WHITE : COLOR_GRAY;
-  const bool routeActive = route.valid && route.pointCount > 0;
-
-  if (!layoutDrawn_ || routeActive != layoutWithRoute_) {
-    layoutWithRoute_ = routeActive;
-    statTotBaseline_ = routeActive ? 184 : 226;
+void Display::updateStats(const HudState& state, bool fresh) {
+  if (!layoutDrawn_) {
     drawStatsLayout();
-    lastSpeed_ = lastRemaining_ = lastAverage_ = lastTotal_ = -1;
-    lastAngle_ = -1000;
+    lastSpeed_ = lastMaxRun_ = lastMaxDay_ = lastTotal_ = -1;
+    lastRunTime_ = lastAltitude_ = lastClock_ = -1;
     lastFresh_ = !fresh;
-    lastSegmentIndex_ = -1;
+    lastHasPosition_ = !state.hasPosition;
   }
 
-  if (state.speed != lastSpeed_ || fresh != lastFresh_) {
-    lastSpeed_ = state.speed;
-    drawSpeedValue(valueColor);
-  }
-  if (state.remaining != lastRemaining_ || fresh != lastFresh_) {
-    lastRemaining_ = state.remaining;
-    drawRowValue(state.remaining, 150, valueColor);
-  }
-  if (state.average != lastAverage_ || fresh != lastFresh_) {
-    lastAverage_ = state.average;
-    drawRowValue(state.average, 188, valueColor);
-  }
-  if (state.totalTenthsKm != lastTotal_ || fresh != lastFresh_) {
-    lastTotal_ = state.totalTenthsKm;
-    drawTotalValue(state.totalTenthsKm, 226, valueColor);
-  }
-  if (state.heading != lastAngle_ || fresh != lastFresh_) {
-    lastAngle_ = state.heading;
-    drawNavArrow(fresh);
-  }
-  if (fresh != lastFresh_) {
-    drawLinkDot(fresh);
+  const bool freshChanged = fresh != lastFresh_;
+  const uint16_t valueColor = fresh ? COLOR_WHITE : COLOR_GRAY;
+
+  if (freshChanged || state.hasPosition != lastHasPosition_ ||
+      (fresh && (static_cast<int32_t>(state.altitudeM) != lastAltitude_ ||
+                 static_cast<int32_t>(state.clockMinutes) != lastClock_))) {
+    drawStatsTop(state, fresh);
     lastFresh_ = fresh;
+    lastHasPosition_ = state.hasPosition;
+    lastAltitude_ = state.altitudeM;
+    lastClock_ = state.clockMinutes;
   }
 
-  const int16_t segment = routeActive ? static_cast<int16_t>(state.segmentIndex) : HUD_SEGMENT_NONE;
-  if (routeActive && segment != HUD_SEGMENT_NONE) {
-    if (segment != lastSegmentIndex_) drawRouteSteps(route, static_cast<uint8_t>(segment), statTotBaseline_ + 20, 12);
-  } else if (!routeActive && lastRouteActive_) {
-    tft_.fillRect(0, 196, TFT_WIDTH, TFT_HEIGHT - 196, COLOR_BG);
+  if (freshChanged || static_cast<int32_t>(state.speed) != lastSpeed_) {
+    lastSpeed_ = state.speed;
+    drawStatsSpeed(state.speed, valueColor);
   }
-  lastRouteActive_ = routeActive;
-  lastSegmentIndex_ = segment;
+
+  if (freshChanged || static_cast<int32_t>(state.maxRun) != lastMaxRun_) {
+    lastMaxRun_ = state.maxRun;
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(state.maxRun));
+    tft_.fillRect(0, 148, 120, 32, COLOR_BG);
+    drawStatsValue(buf, "km/h", 61, 176, valueColor, COLOR_GRAY);
+  }
+
+  if (freshChanged || static_cast<int32_t>(state.maxDay) != lastMaxDay_) {
+    lastMaxDay_ = state.maxDay;
+    char buf[8];
+    snprintf(buf, sizeof(buf), "%u", static_cast<unsigned>(state.maxDay));
+    tft_.fillRect(121, 148, 119, 32, COLOR_BG);
+    drawStatsValue(buf, "km/h", 181, 176, valueColor, COLOR_GRAY);
+  }
+
+  if (freshChanged || static_cast<int32_t>(state.runTimeSec) != lastRunTime_) {
+    lastRunTime_ = state.runTimeSec;
+    char buf[8];
+    hudFormatRunTime(state.runTimeSec, buf, sizeof(buf));
+    tft_.fillRect(0, 202, 120, 34, COLOR_BG);
+    drawStatsValue(buf, "", 61, 230, valueColor, COLOR_GRAY);
+  }
+
+  if (freshChanged || static_cast<int32_t>(state.totalTenthsKm) != lastTotal_) {
+    lastTotal_ = state.totalTenthsKm;
+    char buf[10];
+    hudFormatTenthsKm(state.totalTenthsKm, buf, sizeof(buf));
+    tft_.fillRect(121, 202, 119, 34, COLOR_BG);
+    drawStatsValue(buf, "km", 181, 230, valueColor, COLOR_GRAY);
+  }
 }

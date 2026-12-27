@@ -314,7 +314,7 @@ void HudLink::tick(unsigned long nowMs, const HudInput& in, bool paused) {
     SZ_LOGIF("HUD wznowienie po transferze BLE t=%lu", nowMs);
   }
 
-  if (hudUpdateFix(fix_, in.fix, in.latE7, in.lonE7, in.heading)) {
+  if (hudUpdateFix(fix_, in.fix, in.latE7, in.lonE7)) {
     forceWindow_ = true;  // pierwszy fix: pełny stan z pozycją od razu
   }
 
@@ -393,8 +393,8 @@ void HudLink::openStateWindow(unsigned long nowMs, const HudInput& in) {
 }
 
 bool HudLink::sendState(const HudInput& in) {
-  const HudState s = hudBuildState(fix_, in.speedKmh, in.maxDayKmh, in.totalKm, in.segmentIndex,
-                                   in.heading);
+  const HudState s = hudBuildState(fix_, in.speedKmh, in.maxRunKmh, in.maxDayKmh, in.totalKm,
+                                   in.runTimeSec, in.clockMinutes, in.altitudeM, in.segmentIndex);
   uint8_t packet[HUD_PKT_STATE_SIZE];
   if (!encodeHudState(packet, sizeof(packet), seqU_++, s)) return false;
   return sendToPeer(packet, HUD_PKT_STATE_SIZE);

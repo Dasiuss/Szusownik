@@ -353,12 +353,17 @@ void loop() {
   if (!activeRoute.valid) routeSegmentNow = HUD_SEGMENT_NONE;
 
   // ESP-NOW do HudRekaw. Pauza w trakcie transferu BLE chroni sprawdzone pasmo.
+  int hudUtcHour = -1, hudUtcMinute = 0, hudUtcSecond = 0;
+  gnss.utcTime(hudUtcHour, hudUtcMinute, hudUtcSecond);
   HudInput hudIn;
   hudIn.fix = fix;
   hudIn.speedKmh = kmh;
+  hudIn.maxRunKmh = static_cast<uint16_t>(lroundf(runTracker.displayMaxKmh()));
   hudIn.maxDayKmh = static_cast<uint16_t>(maxDayKmh + 0.5f);
-  hudIn.heading = static_cast<int16_t>(lroundf(gnss.headingDeg()));
   hudIn.totalKm = totalKm;
+  hudIn.runTimeSec = runTracker.displayRunTimeSec();
+  hudIn.clockMinutes = core::localMinutesOfDay(hudUtcHour, hudUtcMinute, SZ_HUD_TZ_OFFSET_MIN);
+  hudIn.altitudeM = runTracker.altitudeM();
   hudIn.latE7 = static_cast<int32_t>(lround(gnss.lat() * 1e7));
   hudIn.lonE7 = static_cast<int32_t>(lround(gnss.lon() * 1e7));
   hudIn.segmentIndex = segmentIndex;

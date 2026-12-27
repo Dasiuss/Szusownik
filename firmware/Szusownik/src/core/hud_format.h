@@ -1,5 +1,6 @@
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 
 // Czyste formatowanie pól HUD (bez Arduino) — testowane hostowo.
 // Font Adafruit GFX jest ASCII, więc etykiety są transliterowane wyżej
@@ -9,6 +10,10 @@ namespace core {
 
 // "HH:MM" z UTC + offsetMin (minuty mogą być ujemne). hour < 0 => "--:--".
 void formatLocalHm(int utcHour, int utcMinute, int offsetMin, char* out, size_t n);
+
+// Minuty od północy czasu lokalnego (0..1439) z UTC + offsetMin; brak czasu
+// (utcHour/utcMinute < 0) => HUD_CLOCK_UNKNOWN. Do pakietu `'U'` HUD.
+uint16_t localMinutesOfDay(int utcHour, int utcMinute, int offsetMin);
 
 // Liczba całkowita z zakresu [0, maxValue], format "%d".
 void formatUint(char* out, size_t n, float value, int maxValue);

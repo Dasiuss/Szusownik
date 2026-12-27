@@ -12,11 +12,12 @@
 struct HudState {
   uint8_t seq = 0;
   uint16_t speed = 0;
-  int16_t heading = 0;
-  uint16_t average = 0;        // pole MAX
-  uint16_t remaining = 0;      // pole REM
-  uint16_t totalTenthsKm = 0;  // pole TOT = km * HUD_TOT_SCALE
-  bool frame = true;
+  uint16_t maxRun = 0;         // max zjazdu [km/h]
+  uint16_t maxDay = 0;         // max dnia [km/h]
+  uint16_t totalTenthsKm = 0;  // dystans dnia = km * HUD_TOT_SCALE
+  uint16_t runTimeSec = 0;     // czas zjazdu [s]
+  uint16_t clockMinutes = HUD_CLOCK_UNKNOWN;  // godzina lokalna 0..1439 albo unknown
+  uint16_t altitudeM = 0;      // wysokość [m]
   bool hasPosition = false;    // false = brak jeszcze pierwszego fixa
   uint8_t segmentIndex = HUD_SEGMENT_NONE;  // bieżący odcinek trasy
   uint8_t zoom = HUD_LOCATION_ZOOM;

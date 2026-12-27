@@ -1,5 +1,6 @@
 #include <catch_amalgamated.hpp>
 
+#include <cmath>
 #include <cstdint>
 
 #include "core/espnow_packet.h"
@@ -18,11 +19,12 @@ bool bytesEqual(const uint8_t* data, size_t len, const uint8_t* expected) {
 TEST_CASE("HUD U: golden bajty (pelny stan: telemetria + pozycja)") {
   HudState s;
   s.speedKmh = 42;
-  s.heading = 123;
-  s.averageKmh = 88;
-  s.remaining = 0;
+  s.maxRunKmh = 91;
+  s.maxDayKmh = 88;
   s.totalTenthsKm = 1234;  // 123,4 km
-  s.frame = true;
+  s.runTimeSec = 84;       // 01:24
+  s.clockMinutes = 14 * 60 + 23;  // 14:23
+  s.altitudeM = 2013;
   s.hasPosition = true;
   s.segmentIndex = 3;
   s.zoom = 1;
@@ -36,11 +38,13 @@ TEST_CASE("HUD U: golden bajty (pelny stan: telemetria + pozycja)") {
       0x55,              // 'U'
       0x07,              // seq
       0x2A, 0x00,        // speed 42
-      0x7B, 0x00,        // heading 123
-      0x58, 0x00,        // average 88
-      0x00, 0x00,        // remaining 0
+      0x5B, 0x00,        // max zjazdu 91
+      0x58, 0x00,        // max dnia 88
       0xD2, 0x04,        // total 1234
-      0x03,              // flags: frame + hasPosition
+      0x54, 0x00,        // runTimeSec 84 (01:24)
+      0x5F, 0x03,        // clockMinutes 863 (14:23)
+      0xDD, 0x07,        // altitudeM 2013
+      0x01,              // flags: hasPosition
       0x03,              // segmentIndex
       0x01,              // zoom
       0x00, 0xE1, 0xF5, 0x05,  // lat 100000000
@@ -48,65 +52,76 @@ TEST_CASE("HUD U: golden bajty (pelny stan: telemetria + pozycja)") {
       0xDC, 0x00,        // fisheye 220
   };
   REQUIRE(len == HUD_PKT_STATE_SIZE);
-  REQUIRE(HUD_PKT_STATE_SIZE == 25);
+  REQUIRE(HUD_PKT_STATE_SIZE == 29);
   REQUIRE(bytesEqual(out, len, expected));
 }
 
-TEST_CASE("HUD U: angle clamp i flagi") {
+TEST_CASE("HUD U: flagi i domyslne clockMinutes") {
   HudState s;
-  s.heading = -400;
-  s.frame = false;
   s.hasPosition = false;
+  REQUIRE(s.clockMinutes == HUD_CLOCK_UNKNOWN);
   uint8_t out[HUD_PKT_STATE_SIZE] = {0};
   REQUIRE(encodeHudState(out, sizeof(out), 0, s) == HUD_PKT_STATE_SIZE);
-  REQUIRE(out[4] == static_cast<uint8_t>(-359 & 0xFF));
-  REQUIRE(out[5] == static_cast<uint8_t>((-359 >> 8) & 0xFF));
-  REQUIRE(out[12] == 0x00);
-  REQUIRE(out[13] == HUD_SEGMENT_NONE);
+  REQUIRE(out[16] == 0x00);
+  REQUIRE(out[17] == HUD_SEGMENT_NONE);
+  REQUIRE(out[12] == 0xFF);
+  REQUIRE(out[13] == 0xFF);
 
-  s.heading = 400;
-  s.frame = true;
+  s.hasPosition = true;
   REQUIRE(encodeHudState(out, sizeof(out), 0, s) == HUD_PKT_STATE_SIZE);
-  REQUIRE(out[4] == static_cast<uint8_t>(359 & 0xFF));
-  REQUIRE(out[5] == static_cast<uint8_t>((359 >> 8) & 0xFF));
-  REQUIRE(out[12] == 0x01);
+  REQUIRE(out[16] == 0x01);
 }
 
 TEST_CASE("HUD U: budowa stanu przed pierwszym fixem") {
   HudFixState fix;
   REQUIRE_FALSE(fix.haveFix);
-  REQUIRE_FALSE(hudUpdateFix(fix, false, 100, 200, 45));
-  const HudState s = hudBuildState(fix, -3.0f, 88, 12.34f, 2, -1);
+  REQUIRE_FALSE(hudUpdateFix(fix, false, 100, 200));
+  const HudState s = hudBuildState(fix, -3.0f, 91, 88, 12.34f, 84, 14 * 60 + 23, 2013.4f, 2);
   REQUIRE_FALSE(s.hasPosition);
   REQUIRE(s.speedKmh == 0);
-  REQUIRE(s.heading == -1);
-  REQUIRE(s.averageKmh == 88);
-  REQUIRE(s.remaining == 0);
+  REQUIRE(s.maxRunKmh == 91);
+  REQUIRE(s.maxDayKmh == 88);
+  REQUIRE(s.runTimeSec == 84);
+  REQUIRE(s.clockMinutes == 14 * 60 + 23);
+  REQUIRE(s.altitudeM == 2013);
   REQUIRE(s.totalTenthsKm == 123);
-  REQUIRE(s.frame);
   REQUIRE(s.segmentIndex == 2);
   REQUIRE(s.zoom == HUD_LOCATION_ZOOM);
   REQUIRE(s.fisheye == HUD_FISHEYE);
 }
 
+TEST_CASE("HUD U: clamp wysokosci i unknown czasu") {
+  HudFixState fix;
+  const HudState low = hudBuildState(fix, 0, 0, 0, 0, 0, HUD_CLOCK_UNKNOWN, -5.0f, 0);
+  REQUIRE(low.altitudeM == 0);
+  const HudState high = hudBuildState(fix, 0, 0, 0, 0, 0, HUD_CLOCK_UNKNOWN, 70000.0f, 0);
+  REQUIRE(high.altitudeM == 65535);
+  const HudState nanAlt = hudBuildState(fix, 0, 0, 0, 0, 0, HUD_CLOCK_UNKNOWN, NAN, 0);
+  REQUIRE(nanAlt.altitudeM == 0);
+  const HudState badClock = hudBuildState(fix, 0, 0, 0, 0, 0, 5000, 0, 0);
+  REQUIRE(badClock.clockMinutes == HUD_CLOCK_UNKNOWN);
+}
+
 TEST_CASE("HUD U: pierwszy fix wymusza okno i zostaje sticky po utracie fixa") {
   HudFixState fix;
-  REQUIRE(hudUpdateFix(fix, true, 100000000, -200000000, 123));
+  REQUIRE(hudUpdateFix(fix, true, 100000000, -200000000));
   REQUIRE(fix.haveFix);
-  REQUIRE_FALSE(hudUpdateFix(fix, true, 100000001, -200000001, 130));
+  REQUIRE_FALSE(hudUpdateFix(fix, true, 100000001, -200000001));
   REQUIRE(fix.latE7 == 100000001);
   REQUIRE(fix.lonE7 == -200000001);
-  REQUIRE(fix.heading == 130);
-  REQUIRE_FALSE(hudUpdateFix(fix, false, 0, 0, 0));
+  REQUIRE_FALSE(hudUpdateFix(fix, false, 0, 0));
   REQUIRE(fix.haveFix);
   REQUIRE(fix.latE7 == 100000001);
   REQUIRE(fix.lonE7 == -200000001);
-  REQUIRE(fix.heading == 130);
 
-  const HudState s = hudBuildState(fix, 42.6f, 90, 1.0f, HUD_SEGMENT_NONE, 0);
+  const HudState s = hudBuildState(fix, 42.6f, 90, 80, 1.0f, 12, HUD_CLOCK_UNKNOWN, 1234.5f,
+                                   HUD_SEGMENT_NONE);
   REQUIRE(s.hasPosition);
   REQUIRE(s.speedKmh == 43);
-  REQUIRE(s.heading == 130);
+  REQUIRE(s.maxRunKmh == 90);
+  REQUIRE(s.maxDayKmh == 80);
+  REQUIRE(s.runTimeSec == 12);
+  REQUIRE(s.altitudeM == 1235);
   REQUIRE(s.latE7 == 100000001);
   REQUIRE(s.lonE7 == -200000001);
   REQUIRE(s.totalTenthsKm == 10);

@@ -60,11 +60,11 @@ nagłówek, a Catch2 jest prekompilowany raz. Powtórne uruchomienie bez zmian t
 Czysta, testowalna logika firmware mieszka w `firmware/Szusownik/src/core/` i
 `firmware/HudRekaw/src/core/` (bez `Arduino.h`): pasma GNSS, bufor listy, rotacja
 pliku, format linii CSV, wzorce zwykłego buzzera i rekordu, progi termiczne, kodowanie pakietów
-ESP-NOW HUD, detekcja zjazdu `RunTracker` (fuzja baro+GPS + ZigZag) i
+ESP-NOW HUD, czas zjazdu i detekcja zjazdu `RunTracker` (fuzja baro+GPS + ZigZag) i
 formatowanie HUD (`hud_format`), globalny rekord z histerezą/cooldownem i format
 stanu SD oraz logika trasy (dekod bloba, indeks odcinka,
 dotarcie, linia kroków); a po stronie odbiorcy dekodowanie pakietów, dekod trasy,
-matematyka mapy (projekcja/fisheye, kolory, labele) i format TOT. `src/` deleguje do `core/`, a
+matematyka mapy (projekcja/fisheye, kolory, labele) oraz format TOT / godziny / czasu zjazdu. `src/` deleguje do `core/`, a
 testy hostowe linkują tylko `core/` + `src/ble/crc32.h`. `run.ps1` buduje dwa
 binaria (`host_tests_szusownik`, `host_tests_hudrekaw`). Test CRC32 porównuje
 realne nagranie `test data/20260926_181420.csv` z goldenem z urządzenia
@@ -198,6 +198,10 @@ porównują z zawartością na dysku — rozjazd wywala test.
 
 ## Dane testowe
 
+- Nagrania terenowe z prawdziwego stoku (dwa egzemplarze urządzenia, 2026-11-28–2026-12-03 UTC):
+  `test data/Nagrania Szusownik Blue/` i `test data/Nagrania Szusownik Red/`. Indeks
+  nagrań (podsumowania, wyróżnione pliki, anomalie, instrukcja aktualizacji) leży w
+  `test data/INDEKS.md` i jest generowany przez `node scripts/gen-test-data-index.mjs`.
 - Realne nagranie: `test data/20260926_181420.csv` (+ `.meta`). Golden transferu:
   `web/test/golden/device-done.json` (linia `BLE done ...` z monitora).
 - Demo PWA: `web/public/fixtures/ride.csv` — generowany przez

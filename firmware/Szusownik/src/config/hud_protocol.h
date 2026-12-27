@@ -3,7 +3,7 @@
 // Regenerate: node scripts/gen-hud-protocol.mjs
 #pragma once
 
-#define HUD_PKT_STATE_SIZE 25
+#define HUD_PKT_STATE_SIZE 29
 #define HUD_PKT_PAIR_REQ_SIZE 2
 #define HUD_PKT_PAIR_RESP_SIZE 2
 #define HUD_PKT_ROUTE_CONFIRM_SIZE 8
@@ -27,8 +27,7 @@
 #define HUD_FISHEYE_MIN 100
 #define HUD_FISHEYE_MAX 500
 #define HUD_TOT_SCALE 10
-#define HUD_ANGLE_MIN -359
-#define HUD_ANGLE_MAX 359
+#define HUD_CLOCK_UNKNOWN 65535
 
 #define HUD_WIRE_PROTO "szusownik/hud-espnow-v1"
 #define HUD_PKT_STATE 'U'

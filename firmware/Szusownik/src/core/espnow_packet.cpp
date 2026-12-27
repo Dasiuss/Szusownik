@@ -7,19 +7,15 @@
 
 namespace {
 
-int16_t clampHeading(int16_t value) {
-  if (value < HUD_ANGLE_MIN) return static_cast<int16_t>(HUD_ANGLE_MIN);
-  if (value > HUD_ANGLE_MAX) return static_cast<int16_t>(HUD_ANGLE_MAX);
-  return value;
-}
-
 void putU16(uint8_t* out, uint16_t value) {
   out[0] = static_cast<uint8_t>(value & 0xFF);
   out[1] = static_cast<uint8_t>((value >> 8) & 0xFF);
 }
 
-void putI16(uint8_t* out, int16_t value) {
-  putU16(out, static_cast<uint16_t>(value));
+uint16_t metersClamped(float meters) {
+  if (!(meters > 0.0f)) return 0;
+  if (meters >= 65535.0f) return 65535;
+  return static_cast<uint16_t>(lroundf(meters));
 }
 
 void putI32(uint8_t* out, int32_t value) {
@@ -44,39 +40,42 @@ size_t encodeHudState(uint8_t* out, size_t outLen, uint8_t seq, const HudState& 
   out[0] = static_cast<uint8_t>(HUD_PKT_STATE);
   out[1] = seq;
   putU16(out + 2, s.speedKmh);
-  putI16(out + 4, clampHeading(s.heading));
-  putU16(out + 6, s.averageKmh);
-  putU16(out + 8, s.remaining);
-  putU16(out + 10, s.totalTenthsKm);
-  out[12] = static_cast<uint8_t>((s.frame ? 0x01 : 0x00) | (s.hasPosition ? 0x02 : 0x00));
-  out[13] = s.segmentIndex;
-  out[14] = s.zoom;
-  putI32(out + 15, s.latE7);
-  putI32(out + 19, s.lonE7);
-  putU16(out + 23, s.fisheye);
+  putU16(out + 4, s.maxRunKmh);
+  putU16(out + 6, s.maxDayKmh);
+  putU16(out + 8, s.totalTenthsKm);
+  putU16(out + 10, s.runTimeSec);
+  putU16(out + 12, s.clockMinutes);
+  putU16(out + 14, s.altitudeM);
+  out[16] = s.hasPosition ? 0x01 : 0x00;
+  out[17] = s.segmentIndex;
+  out[18] = s.zoom;
+  putI32(out + 19, s.latE7);
+  putI32(out + 23, s.lonE7);
+  putU16(out + 27, s.fisheye);
   return HUD_PKT_STATE_SIZE;
 }
 
-bool hudUpdateFix(HudFixState& fix, bool validFix, int32_t latE7, int32_t lonE7, int16_t heading) {
+bool hudUpdateFix(HudFixState& fix, bool validFix, int32_t latE7, int32_t lonE7) {
   if (!validFix) return false;
   const bool first = !fix.haveFix;
   fix.haveFix = true;
   fix.latE7 = latE7;
   fix.lonE7 = lonE7;
-  fix.heading = heading;
   return first;
 }
 
-HudState hudBuildState(const HudFixState& fix, float speedKmh, uint16_t maxDayKmh, float totalKm,
-                       uint8_t segmentIndex, int16_t headingIfNoFix) {
+HudState hudBuildState(const HudFixState& fix, float speedKmh, uint16_t maxRunKmh,
+                       uint16_t maxDayKmh, float totalKm, uint16_t runTimeSec,
+                       uint16_t clockMinutes, float altitudeM, uint8_t segmentIndex) {
   HudState s;
   const float speed = speedKmh > 0.0f ? speedKmh : 0.0f;
   s.speedKmh = static_cast<uint16_t>(lroundf(speed));
-  s.heading = fix.haveFix ? fix.heading : headingIfNoFix;
-  s.averageKmh = maxDayKmh;
-  s.remaining = 0;  // REM — na razie stałe
+  s.maxRunKmh = maxRunKmh;
+  s.maxDayKmh = maxDayKmh;
   s.totalTenthsKm = hudTenthsKm(totalKm);
-  s.frame = true;
+  s.runTimeSec = runTimeSec;
+  s.clockMinutes = clockMinutes <= 1439 ? clockMinutes : HUD_CLOCK_UNKNOWN;
+  s.altitudeM = metersClamped(altitudeM);
   s.hasPosition = fix.haveFix;
   s.segmentIndex = segmentIndex;
   s.zoom = HUD_LOCATION_ZOOM;

@@ -61,3 +61,67 @@ TEST_CASE("run_tracker: wysokość z fuzji jest dostępna po pierwszej próbce")
   step(t, 10.0f, 1234.0f, 0);
   REQUIRE(t.altitudeM() == Approx(1234.0f));
 }
+
+TEST_CASE("run_tracker: czas zjazdu rosnie na zywo i zamraza sie na wyciagu") {
+  RunTracker t;
+  for (int i = 0; i < 10; i++) step(t, 20.0f + i * 10.0f, 2000.0f - i * 20.0f, i * 1000UL);
+  REQUIRE(t.descending());
+  const uint16_t live1 = t.displayRunTimeSec();
+  REQUIRE(live1 > 0);
+
+  step(t, 20.0f, 1800.0f, 10000UL);
+  const uint16_t live2 = t.displayRunTimeSec();
+  REQUIRE(live2 > live1);
+
+  // Podejście zamyka zjazd — czas zamrożony.
+  for (int i = 1; i <= 9; i++) step(t, 12.0f, 1820.0f + i * 20.0f, (10 + i) * 1000UL);
+  REQUIRE_FALSE(t.descending());
+  const uint16_t frozen = t.displayRunTimeSec();
+  REQUIRE(frozen >= live2);
+  for (int i = 1; i <= 4; i++) step(t, 12.0f, 2000.0f + i * 20.0f, (19 + i) * 1000UL);
+  REQUIRE(t.displayRunTimeSec() == frozen);
+}
+
+TEST_CASE("run_tracker: przerwa >= 1 h zamyka czas i nie wlicza luki") {
+  RunTracker t;
+  for (int i = 0; i < 10; i++) step(t, 100.0f, 2000.0f - i * 20.0f, i * 1000UL);
+  const uint16_t before = t.displayRunTimeSec();
+  REQUIRE(before > 0);
+  const bool closed = t.update(0.0f, 1800.0f, 1800.0f, true, 9000UL + 3600000UL);
+  REQUIRE(closed);
+  REQUIRE(t.displayRunTimeSec() == before);
+  REQUIRE(t.displayMaxKmh() == Approx(100.0f).margin(1.0f));
+}
+
+TEST_CASE("run_tracker: przerwa na wyciagu nie kasuje ostatniego zjazdu") {
+  RunTracker t;
+  for (int i = 0; i < 10; i++) step(t, 20.0f + i * 10.0f, 2000.0f - i * 20.0f, i * 1000UL);
+  for (int i = 1; i <= 9; i++) step(t, 12.0f, 1820.0f + i * 20.0f, (9 + i) * 1000UL);
+  const uint16_t frozenTime = t.displayRunTimeSec();
+  const float frozenMax = t.displayMaxKmh();
+  REQUIRE(frozenTime > 0);
+  REQUIRE(frozenMax == Approx(110.0f).margin(1.0f));
+
+  const bool closed = t.update(12.0f, 2000.0f, 2000.0f, true, 18000UL + 3600000UL);
+  REQUIRE(closed);
+  REQUIRE(t.displayRunTimeSec() == frozenTime);
+  REQUIRE(t.displayMaxKmh() == Approx(frozenMax).margin(1.0f));
+}
+
+TEST_CASE("run_tracker: clamp czasu powyzej 65535 s i reset") {
+  RunTracker t;
+  for (int i = 0; i < 40; i++) step(t, 50.0f, 5000.0f - i * 10.0f, i * 1800000UL);
+  REQUIRE(t.descending());
+  REQUIRE(t.displayRunTimeSec() == 65535);
+  t.reset();
+  REQUIRE(t.displayRunTimeSec() == 0);
+  REQUIRE(t.displayMaxKmh() == Approx(0.0f));
+}
+
+TEST_CASE("run_tracker: bez fixa czas zjazdu zostaje zamrozony") {
+  RunTracker t;
+  for (int i = 0; i < 6; i++) step(t, 80.0f, 2000.0f - i * 20.0f, i * 1000UL);
+  const uint16_t before = t.displayRunTimeSec();
+  REQUIRE_FALSE(t.update(0.0f, 1000.0f, 1000.0f, false, 6000UL));
+  REQUIRE(t.displayRunTimeSec() == before);
+}

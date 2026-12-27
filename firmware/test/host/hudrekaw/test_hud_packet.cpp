@@ -5,19 +5,20 @@
 #include "core/hud_packet.h"
 
 TEST_CASE("HudRekaw U: dekodowanie pelnego stanu") {
-  const uint8_t packet[25] = {0x55, 0x07, 0x2A, 0x00, 0x7B, 0x00, 0x58, 0x00, 0x00,
-                              0x00, 0xD2, 0x04, 0x03, 0x02, 0x01, 0x00, 0xE1, 0xF5,
-                              0x05, 0x00, 0x3E, 0x14, 0xF4, 0xDC, 0x00};
+  const uint8_t packet[29] = {0x55, 0x07, 0x2A, 0x00, 0x5B, 0x00, 0x58, 0x00, 0xD2, 0x04,
+                              0x54, 0x00, 0x5F, 0x03, 0xDD, 0x07, 0x01, 0x03, 0x01, 0x00,
+                              0xE1, 0xF5, 0x05, 0x00, 0x3E, 0x14, 0xF4, 0xDC, 0x00};
   HudState s;
   REQUIRE(decodeHudState(packet, sizeof(packet), s) == HUD_PKT_STATE_SIZE);
   REQUIRE(s.speed == 42);
-  REQUIRE(s.heading == 123);
-  REQUIRE(s.average == 88);
-  REQUIRE(s.remaining == 0);
+  REQUIRE(s.maxRun == 91);
+  REQUIRE(s.maxDay == 88);
   REQUIRE(s.totalTenthsKm == 1234);
-  REQUIRE(s.frame == true);
+  REQUIRE(s.runTimeSec == 84);
+  REQUIRE(s.clockMinutes == 14 * 60 + 23);
+  REQUIRE(s.altitudeM == 2013);
   REQUIRE(s.hasPosition == true);
-  REQUIRE(s.segmentIndex == 2);
+  REQUIRE(s.segmentIndex == 3);
   REQUIRE(s.zoom == 1);
   REQUIRE(s.latE7 == 100000000);
   REQUIRE(s.lonE7 == -200000000);
@@ -26,17 +27,17 @@ TEST_CASE("HudRekaw U: dekodowanie pelnego stanu") {
 }
 
 TEST_CASE("HudRekaw U: brak pozycji i brak trasy") {
-  const uint8_t packet[25] = {0x55, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  const uint8_t packet[29] = {0x55, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0, 0,
                               0x00, HUD_SEGMENT_NONE, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0xDC, 0x00};
   HudState s;
   REQUIRE(decodeHudState(packet, sizeof(packet), s) == HUD_PKT_STATE_SIZE);
-  REQUIRE(s.frame == false);
+  REQUIRE(s.clockMinutes == HUD_CLOCK_UNKNOWN);
   REQUIRE(s.hasPosition == false);
   REQUIRE(s.segmentIndex == HUD_SEGMENT_NONE);
 }
 
 TEST_CASE("HudRekaw U: zly typ i za krotki pakiet odrzucone") {
-  uint8_t packet[25] = {0};
+  uint8_t packet[29] = {0};
   HudState s;
   REQUIRE(decodeHudState(packet, sizeof(packet), s) == 0);
   packet[0] = 0x55;
@@ -44,16 +45,19 @@ TEST_CASE("HudRekaw U: zly typ i za krotki pakiet odrzucone") {
   REQUIRE(decodeHudState(nullptr, sizeof(packet), s) == 0);
 }
 
-TEST_CASE("HudRekaw U: klampowanie kata i fisheye") {
-  uint8_t packet[25] = {0x55, 0, 0, 0, 0x10, 0x27, 0, 0, 0, 0, 0, 0,
-                        0x00, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0x32, 0x00};
+TEST_CASE("HudRekaw U: nieznana godzina i klampowanie fisheye") {
+  uint8_t packet[29] = {0x55};
+  packet[12] = 0x10;  // 10000 minut -> spoza zakresu
+  packet[13] = 0x27;
+  packet[27] = 0x32;  // 50 -> clamp do min
+  packet[28] = 0x00;
   HudState s;
   REQUIRE(decodeHudState(packet, sizeof(packet), s) == HUD_PKT_STATE_SIZE);
-  REQUIRE(s.heading == 359);  // 10000 -> clamp
-  REQUIRE(s.fisheye == 100);   // 50 -> clamp do min
+  REQUIRE(s.clockMinutes == HUD_CLOCK_UNKNOWN);
+  REQUIRE(s.fisheye == 100);
 
-  packet[23] = 0xFF;
-  packet[24] = 0xFF;
+  packet[27] = 0xFF;
+  packet[28] = 0xFF;
   REQUIRE(decodeHudState(packet, sizeof(packet), s) == HUD_PKT_STATE_SIZE);
   REQUIRE(s.fisheye == 500);  // 65535 -> clamp do max
 }

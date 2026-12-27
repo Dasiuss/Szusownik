@@ -7,22 +7,32 @@
 #include "../core/hud_packet.h"
 #include "../core/route.h"
 
-// ST7789 240x240: statystyki (SPD/REM/MAX/TOT) albo mapa z pozycją. Rysowanie
-// jest przyrostowe dla statystyk; mapa przerysowuje całość, ale tylko po
-// przekroczeniu martwej strefy (ruch/kurs/zoom/fisheye albo force). Zwraca true
-// gdy faktycznie przerysowała.
+// ST7789 240x240: statystyki (prędkość + zjazd/dzień) albo mapa z pozycją.
+// Rysowanie statystyk jest przyrostowe (stały layout + dynamiczne pola);
+// mapa przerysowuje całość, ale tylko po przekroczeniu martwej strefy
+// (ruch/kurs/zoom/fisheye albo force). Zwraca true gdy faktycznie przerysowała.
+//
+// Ekran statystyk (zatwierdzony układ v3/K1):
+//  - góra: ikona góry + wysokość (lewy górny róg), zegar (prawy górny róg),
+//  - środek: prędkość 105 px (FreeSansBold24 3×),
+//  - dół: pionowa podziałka na x=120, dwie kolumny z etykietami 5×7:
+//    lewa MAX ZJAZDU / CZAS ZJAZDU, prawa MAX DNIA / DYSTANS.
+// Gdy łącze z Szusownikiem nie jest świeże — na górze "BRAK SZUSOWNIKA"
+// (pomarańczowy) i szare wartości; świeże łącze bez GPS — "BRAK GPS" przy
+// ikonie (zamiast wysokości).
 //
 // Gdy w stanie `'U'` nie ma jeszcze pozycji (`hasPosition == false`), mapa
 // pokazuje czytelny stan "NO POSITION" zamiast poprzedniego ekranu.
 //
-// Gdy Szusownik przekazał trasę, mapa rysuje ją wyróżnioną (gruba niebieska
-// linia), a na dole pojawiają się bieżący i następne odcinki trasy.
+// Gdy Szusownik przekazał trasę, mapa rysuje ją wyróżnioną (gruba jasnofioletowa
+// linia), a na dole pojawiają się bieżący i następne odcinki trasy. Ekran
+// statystyk nie zależy od trasy (zawsze pełny układ statów).
 class Display {
  public:
   bool begin();
   void drawStatsLayout();
   void invalidateStats() { layoutDrawn_ = false; }
-  void updateStats(const HudState& state, const HudRoute& route, bool fresh);
+  void updateStats(const HudState& state, bool fresh);
   bool drawMap(const HudState& state, const HudRoute& route, bool force);
   Adafruit_ST7789& tft() { return tft_; }
 
@@ -31,16 +41,15 @@ class Display {
 
   // Stan renderowania statystyk (przyrostowo).
   bool layoutDrawn_ = false;
-  bool layoutWithRoute_ = false;
-  int16_t statTotBaseline_ = 226;
-  int16_t lastSegmentIndex_ = -1;
-  bool lastRouteActive_ = false;
-  int16_t lastSpeed_ = -1;
-  int16_t lastRemaining_ = -1;
-  int16_t lastAverage_ = -1;
-  int16_t lastTotal_ = -1;
-  int16_t lastAngle_ = -1000;
+  int32_t lastSpeed_ = -1;
+  int32_t lastMaxRun_ = -1;
+  int32_t lastMaxDay_ = -1;
+  int32_t lastTotal_ = -1;
+  int32_t lastRunTime_ = -1;
+  int32_t lastAltitude_ = -1;
+  int32_t lastClock_ = -1;
   bool lastFresh_ = false;
+  bool lastHasPosition_ = false;
 
   // Stan mapy.
   int16_t mapBearing_ = 0;
@@ -69,13 +78,17 @@ class Display {
                       int16_t lineStep);
   void drawRiderDot();
 
-  void drawArrow(int16_t centerX, int16_t centerY, int16_t angle, float tipLength, float baseLength,
-                 uint16_t color);
-  void drawLabel(const char* text, int16_t x, int16_t baseline, uint16_t color);
-  void drawValueRight(const char* text, int16_t right, int16_t baseline, uint16_t color);
-  void drawSpeedValue(uint16_t color);
-  void drawRowValue(uint16_t value, int16_t baseline, uint16_t color);
-  void drawTotalValue(uint16_t tenthsKm, int16_t baseline, uint16_t color);
-  void drawNavArrow(bool fresh);
-  void drawLinkDot(bool fresh);
+  // Ekran statystyk — pomocniki rysowania.
+  void drawAltIcon();
+  void drawStatsTop(const HudState& state, bool fresh);
+  void drawStatsSpeed(uint16_t speed, uint16_t color);
+  void drawStatsValue(const char* value, const char* unit, int16_t centerX, int16_t baseline,
+                      uint16_t valueColor, uint16_t unitColor);
+  void drawClassicCentered(const char* text, int16_t centerX, int16_t baseline, uint16_t color);
+  void drawFontLeft(const GFXfont* font, const char* text, int16_t left, int16_t baseline,
+                    uint16_t color, uint8_t size = 1);
+  void drawFontRight(const GFXfont* font, const char* text, int16_t right, int16_t baseline,
+                     uint16_t color, uint8_t size = 1);
+  void drawFontCentered(const GFXfont* font, const char* text, int16_t centerX, int16_t baseline,
+                        uint16_t color, uint8_t size = 1);
 };

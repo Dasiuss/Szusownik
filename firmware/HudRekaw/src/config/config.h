@@ -43,6 +43,8 @@ static const uint16_t COLOR_GREEN = 0x07E0;
 static const uint16_t COLOR_ORANGE = 0xFD20;
 static const uint16_t COLOR_MAGENTA = 0xF81F;
 static const uint16_t COLOR_VIOLET = 0x901A;
+// Jasny fiolet etykiet ekranu statystyk (K1: #b58aff w RGB565 = 0xB45F).
+static const uint16_t COLOR_VIOLET_BRIGHT = 0xB45F;
 static const uint16_t COLOR_YELLOW = 0xFFE0;
 static const uint16_t COLOR_RED = 0xF800;
 

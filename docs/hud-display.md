@@ -108,7 +108,8 @@ wartości pokazują ostatni znany stan.
 | WYSOKOSC | `RunTracker::altitudeM()` (fuzja baro+GPS) | `%dm` | wygładzona, m n.p.m. |
 
 Formatowanie liczb i czasu mieszka w czystym `src/core/hud_format.*` (`formatLocalHm`,
-`formatUint`, `formatTenthsKm`, `formatMeters`, `formatRouteLabel`, `formatMaxPair`;
+`localMinutesOfDay` — minuty od północy do pakietu HUD, `formatUint`,
+`formatTenthsKm`, `formatMeters`, `formatRouteLabel`, `formatMaxPair`;
 testy hostowe). Renderowanie pozycji jest w `src/hud/hud.cpp` (manualne).
 
 ## 5. Hero „max zjazdu" — port ZigZag z PWA
@@ -130,7 +131,12 @@ Implementacja: `src/core/run_tracker.*` — strumieniowy port algorytmu z PWA
    lukę w danych).
 
 Moduł jest czysty (bez `Arduino.h`), karmiony jedną próbką na epokę GNSS z
-`millis()` jako czasem. Bez fixa stan jest zamrażany.
+`millis()` jako czasem. Bez fixa stan jest zamrażany. `RunTracker` prowadzi też
+**czas zjazdu** (`displayRunTimeSec()`): rośnie na żywo w trakcie schodzenia
+(trend malejący), po zamknięciu zjazdu (zwrot na podejściu albo przerwa ≥ 1 h)
+zostaje zamrożony; luka ≥ 1 h nie jest wliczana w czas (koniec liczony od
+ostatniej próbki przed luką). Ten czas trafia do pakietu ESP-NOW i ekranu
+statystyk HudRekaw — OLED Szusownika nadal go nie wyświetla.
 
 SSOT cięcia zjazdów pozostaje w PWA (`docs/wymagania-PWA.md` §6/§7, `AGENTS.md`
 pkt 13). Port urządzeniowy używa tej samej reguły wysokościowej, żeby hero było

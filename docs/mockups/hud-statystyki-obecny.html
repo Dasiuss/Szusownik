@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HudRekaw — ekran statystyk 240×240 (stan obecny)</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #090b0f;
+    --panel: #11151c;
+    --panel-2: #0c0f14;
+    --border: #272e3a;
+    --text: #e9eef5;
+    --muted: #94a0b2;
+    --dim: #6d7889;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0;
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    background:
+      radial-gradient(760px 420px at 50% -10%, rgba(76, 160, 255, .10), transparent 65%),
+      var(--bg);
+  }
+  code {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: .92em;
+    color: #d3e4f5;
+    background: rgba(120, 180, 255, .08);
+    border: 1px solid rgba(120, 180, 255, .14);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .wrap {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 34px 24px 48px;
+  }
+  .eyebrow {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 12px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: #7fb8ff;
+    margin-bottom: 7px;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(26px, 4vw, 36px);
+    line-height: 1.15;
+    letter-spacing: -.02em;
+    font-weight: 650;
+  }
+  .lead {
+    max-width: 760px;
+    margin: 11px 0 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .meta span {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 11.5px;
+    color: #bcc8d8;
+    background: rgba(255, 255, 255, .035);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 10px;
+  }
+  .card {
+    width: fit-content;
+    max-width: 100%;
+    margin: 26px auto 0;
+    padding: 12px 12px 14px;
+    background: linear-gradient(180deg, var(--panel) 0%, var(--panel-2) 100%);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, .34);
+  }
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 2px 4px 11px;
+  }
+  .card-head h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 620;
+    letter-spacing: -.01em;
+  }
+  .tag {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 10.5px;
+    color: #9fe4b0;
+    border: 1px solid rgba(120, 220, 150, .25);
+    background: rgba(70, 190, 110, .08);
+    border-radius: 999px;
+    padding: 2px 8px;
+    white-space: nowrap;
+  }
+  .bezel {
+    background: #030406;
+    border: 1px solid #303846;
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: inset 0 0 0 1px #000, 0 10px 24px rgba(0, 0, 0, .38);
+  }
+  /* ST7789 240x240: kwadrat 1:1, podgląd 3x (720x720), piksel w piksel. */
+  .oled {
+    display: block;
+    width: 720px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    background: #000;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .caption {
+    margin: 11px 4px 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .caption strong { color: #dbe4ef; font-weight: 600; }
+  .data {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin-top: 22px;
+  }
+  .data div {
+    background: rgba(255, 255, 255, .025);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .data b {
+    display: block;
+    color: var(--text);
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+  .note {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-left: 2px solid #6cc98a;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .022);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  footer {
+    margin-top: 16px;
+    padding: 0 4px;
+    color: var(--dim);
+    font-size: 12px;
+  }
+  @media (max-width: 780px) {
+    .wrap { padding: 24px 12px 40px; }
+    .card { padding: 8px 8px 11px; border-radius: 14px; }
+    .bezel { padding: 6px; border-radius: 10px; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div class="eyebrow">Szusownik · HudRekaw · ST7789 240×240</div>
+    <h1>Ekran statystyk — stan obecny</h1>
+    <p class="lead">
+      Jedyny ekran w tym podglądzie: <strong>pełny ekran statystyk HudRekaw</strong> —
+      świeże dane (zielona kropka linku i zielona strzałka kursu), bez aktywnej trasy.
+      Makieta jest kwadratem 240×240 i została odtworzona piksel w piksel z
+      <code>firmware/HudRekaw/src/display/display.cpp</code>: fonty FreeSans, dokładne
+      pozycje, kolory RGB565 i algorytmy rysowania Adafruit GFX.
+    </p>
+    <div class="meta">
+      <span>240 × 240 px</span>
+      <span>podgląd 3× (720 × 720)</span>
+      <span>1:1 kwadrat</span>
+      <span>świeży link · bez trasy</span>
+    </div>
+  </header>
+
+  <section class="card" aria-label="HudRekaw — ekran statystyk">
+    <div class="card-head">
+      <h2>Pełny ekran statystyk</h2>
+      <span class="tag">świeże dane · bez trasy</span>
+    </div>
+    <div class="bezel">
+      <svg class="oled" viewBox="0 0 240 240" width="240" height="240"
+           preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges"
+           role="img" aria-label="HudRekaw 240 na 240: SPD 64, REM 0, MAX 87, TOT 12.3, zielona strzałka kursu 35 stopni, zielona kropka linku">
+        <rect width="240" height="240" fill="#000000"/>
+    <path fill="#212421" d="M12 114h216v1h-216z"/>
+    <path fill="#00ffff" d="M17 24h6v1h-6zM27 24h8v1h-8zM39 24h8v1h-8zM16 25h2v1h-2zM22 25h2v1h-2zM27 25h2v1h-2zM34 25h2v1h-2zM39 25h2v1h-2zM46 25h2v1h-2zM15 26h2v1h-2zM23 26h2v1h-2zM27 26h2v1h-2zM35 26h2v1h-2zM39 26h2v1h-2zM47 26h2v1h-2zM15 27h2v1h-2zM23 27h2v1h-2zM27 27h2v1h-2zM35 27h2v1h-2zM39 27h2v1h-2zM48 27h2v1h-2zM15 28h2v1h-2zM27 28h2v1h-2zM35 28h2v1h-2zM39 28h2v1h-2zM48 28h2v1h-2zM16 29h4v1h-4zM27 29h2v1h-2zM34 29h2v1h-2zM39 29h2v1h-2zM48 29h2v1h-2zM18 30h5v1h-5zM27 30h8v1h-8zM39 30h2v1h-2zM48 30h2v1h-2zM21 31h3v1h-3zM27 31h2v1h-2zM39 31h2v1h-2zM48 31h2v1h-2zM23 32h2v1h-2zM27 32h2v1h-2zM39 32h2v1h-2zM48 32h2v1h-2zM15 33h2v1h-2zM23 33h2v1h-2zM27 33h2v1h-2zM39 33h2v1h-2zM48 33h2v1h-2zM15 34h2v1h-2zM23 34h2v1h-2zM27 34h2v1h-2zM39 34h2v1h-2zM47 34h2v1h-2zM16 35h2v1h-2zM22 35h2v1h-2zM27 35h2v1h-2zM39 35h2v1h-2zM46 35h2v1h-2zM17 36h6v1h-6zM27 36h2v1h-2zM39 36h8v1h-8z"/>
+    <path fill="#ffa600" d="M15 138h9v1h-9zM28 138h9v1h-9zM39 138h3v1h-3zM49 138h3v1h-3zM15 139h2v1h-2zM23 139h3v1h-3zM28 139h2v1h-2zM39 139h3v1h-3zM49 139h3v1h-3zM15 140h2v1h-2zM24 140h2v1h-2zM28 140h2v1h-2zM39 140h4v1h-4zM48 140h4v1h-4zM15 141h2v1h-2zM24 141h2v1h-2zM28 141h2v1h-2zM39 141h4v1h-4zM48 141h4v1h-4zM15 142h2v1h-2zM24 142h2v1h-2zM28 142h2v1h-2zM39 142h2v1h-2zM42 142h1v1h-1zM48 142h1v1h-1zM50 142h2v1h-2zM15 143h2v1h-2zM23 143h2v1h-2zM28 143h2v1h-2zM39 143h2v1h-2zM42 143h2v1h-2zM47 143h2v1h-2zM50 143h2v1h-2zM15 144h9v1h-9zM28 144h8v1h-8zM39 144h2v1h-2zM42 144h2v1h-2zM47 144h2v1h-2zM50 144h2v1h-2zM15 145h2v1h-2zM23 145h3v1h-3zM28 145h2v1h-2zM39 145h2v1h-2zM43 145h1v1h-1zM47 145h1v1h-1zM50 145h2v1h-2zM15 146h2v1h-2zM24 146h2v1h-2zM28 146h2v1h-2zM39 146h2v1h-2zM43 146h2v1h-2zM46 146h2v1h-2zM50 146h2v1h-2zM15 147h2v1h-2zM24 147h2v1h-2zM28 147h2v1h-2zM39 147h2v1h-2zM43 147h2v1h-2zM46 147h2v1h-2zM50 147h2v1h-2zM15 148h2v1h-2zM24 148h2v1h-2zM28 148h2v1h-2zM39 148h2v1h-2zM44 148h1v1h-1zM46 148h1v1h-1zM50 148h2v1h-2zM15 149h2v1h-2zM24 149h2v1h-2zM28 149h2v1h-2zM39 149h2v1h-2zM44 149h3v1h-3zM50 149h2v1h-2zM15 150h2v1h-2zM24 150h3v1h-3zM28 150h9v1h-9zM39 150h2v1h-2zM44 150h3v1h-3zM50 150h2v1h-2z"/>
+    <path fill="#9400d6" d="M15 176h3v1h-3zM25 176h3v1h-3zM34 176h2v1h-2zM42 176h2v1h-2zM50 176h2v1h-2zM15 177h3v1h-3zM25 177h3v1h-3zM33 177h4v1h-4zM43 177h2v1h-2zM49 177h2v1h-2zM15 178h4v1h-4zM24 178h4v1h-4zM33 178h4v1h-4zM43 178h2v1h-2zM49 178h2v1h-2zM15 179h4v1h-4zM24 179h4v1h-4zM33 179h1v1h-1zM36 179h1v1h-1zM44 179h2v1h-2zM48 179h2v1h-2zM15 180h2v1h-2zM18 180h1v1h-1zM24 180h1v1h-1zM26 180h2v1h-2zM32 180h2v1h-2zM36 180h2v1h-2zM45 180h4v1h-4zM15 181h2v1h-2zM18 181h2v1h-2zM23 181h2v1h-2zM26 181h2v1h-2zM32 181h2v1h-2zM36 181h2v1h-2zM45 181h3v1h-3zM15 182h2v1h-2zM18 182h2v1h-2zM23 182h2v1h-2zM26 182h2v1h-2zM32 182h1v1h-1zM37 182h1v1h-1zM46 182h2v1h-2zM15 183h2v1h-2zM19 183h1v1h-1zM23 183h1v1h-1zM26 183h2v1h-2zM31 183h2v1h-2zM37 183h2v1h-2zM45 183h4v1h-4zM15 184h2v1h-2zM19 184h2v1h-2zM22 184h2v1h-2zM26 184h2v1h-2zM31 184h8v1h-8zM44 184h2v1h-2zM48 184h1v1h-1zM15 185h2v1h-2zM19 185h2v1h-2zM22 185h2v1h-2zM26 185h2v1h-2zM31 185h1v1h-1zM38 185h1v1h-1zM44 185h2v1h-2zM48 185h2v1h-2zM15 186h2v1h-2zM20 186h1v1h-1zM22 186h1v1h-1zM26 186h2v1h-2zM30 186h2v1h-2zM38 186h2v1h-2zM43 186h2v1h-2zM49 186h2v1h-2zM15 187h2v1h-2zM20 187h3v1h-3zM26 187h2v1h-2zM30 187h2v1h-2zM38 187h2v1h-2zM42 187h2v1h-2zM49 187h3v1h-3zM15 188h2v1h-2zM20 188h3v1h-3zM26 188h2v1h-2zM29 188h2v1h-2zM39 188h2v1h-2zM42 188h2v1h-2zM50 188h2v1h-2z"/>
+    <path fill="#ffff00" d="M15 214h9v1h-9zM30 214h5v1h-5zM40 214h9v1h-9zM19 215h2v1h-2zM28 215h2v1h-2zM35 215h2v1h-2zM44 215h2v1h-2zM19 216h2v1h-2zM27 216h2v1h-2zM36 216h2v1h-2zM44 216h2v1h-2zM19 217h2v1h-2zM27 217h2v1h-2zM36 217h2v1h-2zM44 217h2v1h-2zM19 218h2v1h-2zM26 218h2v1h-2zM37 218h2v1h-2zM44 218h2v1h-2zM19 219h2v1h-2zM26 219h2v1h-2zM37 219h2v1h-2zM44 219h2v1h-2zM19 220h2v1h-2zM26 220h2v1h-2zM37 220h2v1h-2zM44 220h2v1h-2zM19 221h2v1h-2zM26 221h2v1h-2zM37 221h2v1h-2zM44 221h2v1h-2zM19 222h2v1h-2zM26 222h2v1h-2zM37 222h2v1h-2zM44 222h2v1h-2zM19 223h2v1h-2zM27 223h2v1h-2zM36 223h2v1h-2zM44 223h2v1h-2zM19 224h2v1h-2zM27 224h2v1h-2zM36 224h2v1h-2zM44 224h2v1h-2zM19 225h2v1h-2zM28 225h2v1h-2zM35 225h2v1h-2zM44 225h2v1h-2zM19 226h2v1h-2zM30 226h5v1h-5zM44 226h2v1h-2z"/>
+    <path fill="#00ff00" d="M16 11h5v1h-5zM15 12h7v1h-7zM14 13h9v1h-9zM13 14h11v1h-11zM13 15h11v1h-11zM13 16h11v1h-11zM13 17h11v1h-11zM13 18h11v1h-11zM14 19h9v1h-9zM15 20h7v1h-7zM180 20h13v1h-13zM16 21h5v1h-5zM175 21h5v1h-5zM193 21h5v1h-5zM172 22h3v1h-3zM198 22h3v1h-3zM169 23h3v1h-3zM201 23h3v1h-3zM167 24h2v1h-2zM204 24h2v1h-2zM165 25h2v1h-2zM206 25h2v1h-2zM163 26h2v1h-2zM208 26h2v1h-2zM162 27h1v1h-1zM210 27h1v1h-1zM161 28h1v1h-1zM211 28h1v1h-1zM159 29h2v1h-2zM212 29h2v1h-2zM158 30h1v1h-1zM214 30h1v1h-1zM157 31h1v1h-1zM215 31h1v1h-1zM156 32h1v1h-1zM216 32h1v1h-1zM155 33h1v1h-1zM217 33h1v1h-1zM154 34h1v1h-1zM218 34h1v1h-1zM153 35h1v1h-1zM219 35h1v1h-1zM152 36h1v1h-1zM220 36h1v1h-1zM151 37h1v1h-1zM221 37h1v1h-1zM151 38h1v1h-1zM221 38h1v1h-1zM150 39h1v1h-1zM222 39h1v1h-1zM149 40h1v1h-1zM203 40h1v1h-1zM223 40h1v1h-1zM148 41h1v1h-1zM202 41h2v1h-2zM224 41h1v1h-1zM148 42h1v1h-1zM200 42h3v1h-3zM224 42h1v1h-1zM147 43h1v1h-1zM199 43h1v1h-1zM201 43h2v1h-2zM225 43h1v1h-1zM147 44h1v1h-1zM198 44h1v1h-1zM200 44h1v1h-1zM202 44h1v1h-1zM225 44h1v1h-1zM146 45h1v1h-1zM196 45h2v1h-2zM199 45h1v1h-1zM201 45h1v1h-1zM226 45h1v1h-1zM146 46h1v1h-1zM195 46h1v1h-1zM199 46h1v1h-1zM201 46h1v1h-1zM226 46h1v1h-1zM145 47h1v1h-1zM194 47h1v1h-1zM198 47h1v1h-1zM201 47h1v1h-1zM227 47h1v1h-1zM145 48h1v1h-1zM192 48h2v1h-2zM197 48h1v1h-1zM200 48h1v1h-1zM227 48h1v1h-1zM145 49h1v1h-1zM191 49h1v1h-1zM197 49h1v1h-1zM200 49h1v1h-1zM227 49h1v1h-1zM144 50h1v1h-1zM190 50h1v1h-1zM196 50h1v1h-1zM199 50h1v1h-1zM228 50h1v1h-1zM144 51h1v1h-1zM188 51h2v1h-2zM195 51h1v1h-1zM199 51h1v1h-1zM228 51h1v1h-1zM144 52h1v1h-1zM187 52h1v1h-1zM195 52h1v1h-1zM199 52h1v1h-1zM228 52h1v1h-1zM143 53h1v1h-1zM186 53h1v1h-1zM194 53h1v1h-1zM198 53h1v1h-1zM229 53h1v1h-1zM143 54h1v1h-1zM185 54h1v1h-1zM193 54h1v1h-1zM198 54h1v1h-1zM229 54h1v1h-1zM143 55h1v1h-1zM183 55h2v1h-2zM192 55h1v1h-1zM198 55h1v1h-1zM229 55h1v1h-1zM143 56h1v1h-1zM182 56h1v1h-1zM192 56h1v1h-1zM197 56h1v1h-1zM229 56h1v1h-1zM143 57h1v1h-1zM181 57h1v1h-1zM191 57h1v1h-1zM197 57h1v1h-1zM229 57h1v1h-1zM142 58h1v1h-1zM179 58h2v1h-2zM190 58h1v1h-1zM197 58h1v1h-1zM230 58h1v1h-1zM142 59h1v1h-1zM178 59h1v1h-1zM190 59h1v1h-1zM196 59h1v1h-1zM230 59h1v1h-1zM142 60h1v1h-1zM177 60h1v1h-1zM189 60h1v1h-1zM196 60h1v1h-1zM230 60h1v1h-1zM142 61h1v1h-1zM175 61h2v1h-2zM188 61h1v1h-1zM196 61h1v1h-1zM230 61h1v1h-1zM142 62h1v1h-1zM174 62h1v1h-1zM187 62h1v1h-1zM195 62h1v1h-1zM230 62h1v1h-1zM142 63h1v1h-1zM173 63h1v1h-1zM187 63h1v1h-1zM195 63h1v1h-1zM230 63h1v1h-1zM142 64h1v1h-1zM171 64h2v1h-2zM186 64h1v1h-1zM194 64h1v1h-1zM230 64h1v1h-1zM142 65h1v1h-1zM170 65h1v1h-1zM194 65h1v1h-1zM230 65h1v1h-1zM142 66h1v1h-1zM169 66h1v1h-1zM194 66h1v1h-1zM230 66h1v1h-1zM142 67h1v1h-1zM167 67h2v1h-2zM193 67h1v1h-1zM230 67h1v1h-1zM142 68h1v1h-1zM166 68h1v1h-1zM193 68h1v1h-1zM230 68h1v1h-1zM142 69h1v1h-1zM165 69h1v1h-1zM193 69h1v1h-1zM230 69h1v1h-1zM142 70h1v1h-1zM192 70h1v1h-1zM230 70h1v1h-1zM143 71h1v1h-1zM192 71h1v1h-1zM229 71h1v1h-1zM143 72h1v1h-1zM192 72h1v1h-1zM229 72h1v1h-1zM143 73h1v1h-1zM191 73h1v1h-1zM229 73h1v1h-1zM143 74h1v1h-1zM191 74h1v1h-1zM229 74h1v1h-1zM143 75h1v1h-1zM191 75h1v1h-1zM229 75h1v1h-1zM144 76h1v1h-1zM190 76h1v1h-1zM228 76h1v1h-1zM144 77h1v1h-1zM190 77h1v1h-1zM228 77h1v1h-1zM144 78h1v1h-1zM189 78h1v1h-1zM228 78h1v1h-1zM145 79h1v1h-1zM189 79h1v1h-1zM227 79h1v1h-1zM145 80h1v1h-1zM189 80h1v1h-1zM227 80h1v1h-1zM145 81h1v1h-1zM188 81h1v1h-1zM227 81h1v1h-1zM146 82h1v1h-1zM188 82h1v1h-1zM226 82h1v1h-1zM146 83h1v1h-1zM188 83h1v1h-1zM226 83h1v1h-1zM147 84h1v1h-1zM187 84h1v1h-1zM225 84h1v1h-1zM147 85h1v1h-1zM187 85h1v1h-1zM225 85h1v1h-1zM148 86h1v1h-1zM224 86h1v1h-1zM148 87h1v1h-1zM224 87h1v1h-1zM149 88h1v1h-1zM223 88h1v1h-1zM150 89h1v1h-1zM222 89h1v1h-1zM151 90h1v1h-1zM221 90h1v1h-1zM151 91h1v1h-1zM221 91h1v1h-1zM152 92h1v1h-1zM220 92h1v1h-1zM153 93h1v1h-1zM219 93h1v1h-1zM154 94h1v1h-1zM218 94h1v1h-1zM155 95h1v1h-1zM217 95h1v1h-1zM156 96h1v1h-1zM216 96h1v1h-1zM157 97h1v1h-1zM215 97h1v1h-1zM158 98h1v1h-1zM214 98h1v1h-1zM159 99h2v1h-2zM212 99h2v1h-2zM161 100h1v1h-1zM211 100h1v1h-1zM162 101h1v1h-1zM210 101h1v1h-1zM163 102h2v1h-2zM208 102h2v1h-2zM165 103h2v1h-2zM206 103h2v1h-2zM167 104h2v1h-2zM204 104h2v1h-2zM169 105h3v1h-3zM201 105h3v1h-3zM172 106h3v1h-3zM198 106h3v1h-3zM175 107h5v1h-5zM193 107h5v1h-5zM180 108h13v1h-13z"/>
+    <path fill="#ffffff" d="M24 59h8v1h-8zM22 60h12v1h-12zM53 60h8v1h-8zM21 61h15v1h-15zM53 61h8v1h-8zM20 62h16v1h-16zM52 62h9v1h-9zM19 63h18v1h-18zM52 63h9v1h-9zM18 64h20v1h-20zM51 64h10v1h-10zM18 65h8v1h-8zM30 65h8v1h-8zM50 65h11v1h-11zM17 66h8v1h-8zM31 66h7v1h-7zM50 66h11v1h-11zM17 67h7v1h-7zM49 67h4v1h-4zM54 67h7v1h-7zM17 68h7v1h-7zM49 68h4v1h-4zM54 68h7v1h-7zM17 69h7v1h-7zM48 69h4v1h-4zM54 69h7v1h-7zM16 70h7v1h-7zM47 70h4v1h-4zM54 70h7v1h-7zM16 71h7v1h-7zM26 71h6v1h-6zM47 71h4v1h-4zM54 71h7v1h-7zM16 72h7v1h-7zM24 72h10v1h-10zM46 72h4v1h-4zM54 72h7v1h-7zM16 73h20v1h-20zM46 73h3v1h-3zM54 73h7v1h-7zM16 74h21v1h-21zM45 74h4v1h-4zM54 74h7v1h-7zM16 75h21v1h-21zM45 75h3v1h-3zM54 75h7v1h-7zM16 76h10v1h-10zM30 76h8v1h-8zM44 76h4v1h-4zM54 76h7v1h-7zM16 77h8v1h-8zM31 77h7v1h-7zM43 77h4v1h-4zM54 77h7v1h-7zM16 78h8v1h-8zM31 78h8v1h-8zM43 78h3v1h-3zM54 78h7v1h-7zM16 79h7v1h-7zM32 79h7v1h-7zM42 79h4v1h-4zM54 79h7v1h-7zM16 80h7v1h-7zM32 80h7v1h-7zM42 80h22v1h-22zM16 81h7v1h-7zM32 81h7v1h-7zM42 81h22v1h-22zM16 82h7v1h-7zM32 82h7v1h-7zM42 82h22v1h-22zM17 83h6v1h-6zM32 83h7v1h-7zM42 83h22v1h-22zM17 84h6v1h-6zM32 84h7v1h-7zM42 84h22v1h-22zM17 85h7v1h-7zM31 85h8v1h-8zM42 85h22v1h-22zM17 86h7v1h-7zM31 86h7v1h-7zM54 86h7v1h-7zM18 87h8v1h-8zM29 87h9v1h-9zM54 87h7v1h-7zM18 88h19v1h-19zM54 88h7v1h-7zM19 89h18v1h-18zM54 89h7v1h-7zM19 90h17v1h-17zM54 90h7v1h-7zM20 91h15v1h-15zM54 91h7v1h-7zM22 92h12v1h-12zM54 92h7v1h-7zM24 93h7v1h-7zM218 134h6v1h-6zM217 135h8v1h-8zM216 136h10v1h-10zM216 137h4v1h-4zM222 137h4v1h-4zM215 138h4v1h-4zM223 138h4v1h-4zM215 139h4v1h-4zM223 139h4v1h-4zM215 140h4v1h-4zM223 140h4v1h-4zM215 141h4v1h-4zM223 141h4v1h-4zM215 142h4v1h-4zM223 142h4v1h-4zM215 143h4v1h-4zM223 143h4v1h-4zM215 144h4v1h-4zM223 144h4v1h-4zM215 145h4v1h-4zM223 145h4v1h-4zM215 146h4v1h-4zM223 146h4v1h-4zM216 147h4v1h-4zM222 147h4v1h-4zM216 148h10v1h-10zM217 149h8v1h-8zM219 150h4v1h-4zM207 172h4v1h-4zM216 172h11v1h-11zM205 173h8v1h-8zM216 173h11v1h-11zM204 174h9v1h-9zM216 174h11v1h-11zM204 175h4v1h-4zM210 175h4v1h-4zM223 175h3v1h-3zM204 176h3v1h-3zM211 176h3v1h-3zM223 176h3v1h-3zM204 177h3v1h-3zM211 177h3v1h-3zM222 177h3v1h-3zM205 178h3v1h-3zM210 178h3v1h-3zM221 178h4v1h-4zM206 179h6v1h-6zM221 179h3v1h-3zM205 180h8v1h-8zM220 180h4v1h-4zM204 181h4v1h-4zM210 181h4v1h-4zM220 181h3v1h-3zM203 182h4v1h-4zM211 182h4v1h-4zM219 182h4v1h-4zM203 183h4v1h-4zM211 183h4v1h-4zM219 183h4v1h-4zM203 184h4v1h-4zM211 184h4v1h-4zM219 184h4v1h-4zM203 185h5v1h-5zM210 185h5v1h-5zM219 185h3v1h-3zM204 186h10v1h-10zM218 186h4v1h-4zM205 187h8v1h-8zM218 187h4v1h-4zM206 188h6v1h-6zM218 188h4v1h-4zM191 210h2v1h-2zM201 210h6v1h-6zM220 210h5v1h-5zM190 211h3v1h-3zM200 211h8v1h-8zM218 211h9v1h-9zM189 212h4v1h-4zM199 212h10v1h-10zM217 212h11v1h-11zM186 213h7v1h-7zM198 213h5v1h-5zM205 213h5v1h-5zM217 213h4v1h-4zM224 213h4v1h-4zM186 214h7v1h-7zM198 214h4v1h-4zM206 214h4v1h-4zM217 214h4v1h-4zM224 214h4v1h-4zM189 215h4v1h-4zM198 215h4v1h-4zM206 215h4v1h-4zM224 215h4v1h-4zM189 216h4v1h-4zM206 216h4v1h-4zM223 216h4v1h-4zM189 217h4v1h-4zM206 217h4v1h-4zM222 217h4v1h-4zM189 218h4v1h-4zM205 218h4v1h-4zM222 218h5v1h-5zM189 219h4v1h-4zM204 219h4v1h-4zM224 219h4v1h-4zM189 220h4v1h-4zM202 220h5v1h-5zM225 220h4v1h-4zM189 221h4v1h-4zM201 221h4v1h-4zM225 221h4v1h-4zM189 222h4v1h-4zM200 222h4v1h-4zM217 222h4v1h-4zM225 222h4v1h-4zM189 223h4v1h-4zM200 223h3v1h-3zM217 223h4v1h-4zM224 223h5v1h-5zM189 224h4v1h-4zM199 224h11v1h-11zM211 224h4v1h-4zM218 224h10v1h-10zM189 225h4v1h-4zM199 225h11v1h-11zM211 225h4v1h-4zM218 225h9v1h-9zM189 226h4v1h-4zM199 226h11v1h-11zM211 226h4v1h-4zM220 226h6v1h-6z"/>
+      </svg>
+    </div>
+    <p class="caption">
+      Tak wygląda ekran po wejściu w tryb statystyk: <strong>SPD</strong> (duże, cyjan),
+      <strong>REM</strong> (pomarańczowy), <strong>MAX</strong> (fioletowy) i <strong>TOT</strong>
+      (żółty) po lewej; wartości białe, wyrównane do prawej; u góry zielony link i kurs.
+    </p>
+  </section>
+
+  <section class="data" aria-label="Przykładowe dane">
+    <div>SPD <b>64</b></div>
+    <div>REM <b>0</b> <span style="font-weight:400">(stała firmware)</span></div>
+    <div>MAX <b>87</b></div>
+    <div>TOT <b>12.3</b></div>
+    <div>Kurs <b>35°</b></div>
+    <div>Link <b>świeży</b> (zielony)</div>
+  </section>
+
+  <p class="note">
+    <strong>Bez nakładania się:</strong> wszystkie pola mieszczą się w kwadracie 240×240.
+    Najmniejszy odstęp między polami to 2 px (kropka linku nad etykietą <code>SPD</code>),
+    a koło kursu ma 5 px zapasu nad separatorem. Wartości są kotwiczone do prawej na
+    <code>x=226</code>, a etykiety zaczynają się od <code>x=14</code>. Wartości liczbowe są
+    przykładowe — <code>REM</code> w obecnym firmware jest zawsze równe 0.
+  </p>
+
+  <footer>
+    Źródło: <code>firmware/HudRekaw/src/display/display.cpp</code> (<code>Display::drawStatsLayout</code>,
+    <code>Display::updateStats</code>), <code>src/config/config.h</code>, <code>docs/hud-rekaw.md</code>.
+  </footer>
+</main>
+</body>
+</html>

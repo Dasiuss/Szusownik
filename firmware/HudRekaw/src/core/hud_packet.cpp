@@ -8,10 +8,6 @@ uint16_t getU16(const uint8_t* in) {
   return static_cast<uint16_t>(in[0]) | (static_cast<uint16_t>(in[1]) << 8);
 }
 
-int16_t getI16(const uint8_t* in) {
-  return static_cast<int16_t>(getU16(in));
-}
-
 int32_t getI32(const uint8_t* in) {
   return static_cast<int32_t>(static_cast<uint32_t>(in[0]) |
                               (static_cast<uint32_t>(in[1]) << 8) |
@@ -31,19 +27,21 @@ size_t decodeHudState(const uint8_t* in, size_t len, HudState& out) {
   if (in[0] != static_cast<uint8_t>(HUD_PKT_STATE)) return 0;
   out.seq = in[1];
   out.speed = getU16(in + 2);
-  out.heading = getI16(in + 4);
-  if (out.heading < HUD_ANGLE_MIN) out.heading = static_cast<int16_t>(HUD_ANGLE_MIN);
-  if (out.heading > HUD_ANGLE_MAX) out.heading = static_cast<int16_t>(HUD_ANGLE_MAX);
-  out.average = getU16(in + 6);
-  out.remaining = getU16(in + 8);
-  out.totalTenthsKm = getU16(in + 10);
-  out.frame = (in[12] & 0x01) != 0;
-  out.hasPosition = (in[12] & 0x02) != 0;
-  out.segmentIndex = in[13];
-  out.zoom = in[14];
-  out.latE7 = getI32(in + 15);
-  out.lonE7 = getI32(in + 19);
-  out.fisheye = getU16(in + 23);
+  out.maxRun = getU16(in + 4);
+  out.maxDay = getU16(in + 6);
+  out.totalTenthsKm = getU16(in + 8);
+  out.runTimeSec = getU16(in + 10);
+  out.clockMinutes = getU16(in + 12);
+  if (out.clockMinutes > 1439 && out.clockMinutes != HUD_CLOCK_UNKNOWN) {
+    out.clockMinutes = HUD_CLOCK_UNKNOWN;
+  }
+  out.altitudeM = getU16(in + 14);
+  out.hasPosition = (in[16] & 0x01) != 0;
+  out.segmentIndex = in[17];
+  out.zoom = in[18];
+  out.latE7 = getI32(in + 19);
+  out.lonE7 = getI32(in + 23);
+  out.fisheye = getU16(in + 27);
   if (out.fisheye < HUD_FISHEYE_MIN) out.fisheye = static_cast<uint16_t>(HUD_FISHEYE_MIN);
   if (out.fisheye > HUD_FISHEYE_MAX) out.fisheye = static_cast<uint16_t>(HUD_FISHEYE_MAX);
   return HUD_PKT_STATE_SIZE;

@@ -8,6 +8,8 @@
 // Do wyświetlania na OLED daje:
 //  - `displayMaxKmh()`: hero "max zjazdu" — LIVE w trakcie schodzenia (trend
 //    malejący albo jeszcze nierozpoznany), ZAMROŻONY na podejściu (wyciąg),
+//  - `displayRunTimeSec()`: czas zjazdu — LIVE w trakcie schodzenia, ZAMROŻONY
+//    po zamknięciu zjazdu (na podejściu/poza zjazdem),
 //  - `altitudeM()`: wygładzona wysokość z fuzji baro+GPS (do wyświetlenia).
 //
 // Bez Arduino: czas podaje wywołujący (millis), więc moduł jest testowalny
@@ -37,6 +39,9 @@ class RunTracker {
   // Hero: maksimum bieżącego zjazdu na żywo, zamrożone po jego zakończeniu.
   float displayMaxKmh() const { return trend_ == 1 ? lastRunMax_ : currentRunMax_; }
   float lastRunMaxKmh() const { return lastRunMax_; }
+  // Czas bieżącego zjazdu na żywo (trend malejący), inaczej ostatnio zamkniętego.
+  // Zaokrąglenie w dół do pełnych sekund; clamp do uint16 (65535 s).
+  uint16_t displayRunTimeSec() const;
   bool descending() const { return trend_ == -1; }
   bool started() const { return started_; }
 
@@ -64,6 +69,10 @@ class RunTracker {
 
   float currentRunMax_ = 0.0f;
   float lastRunMax_ = 0.0f;
+
+  unsigned long runStartMs_ = 0;
+  uint32_t currentRunTimeMs_ = 0;
+  uint32_t lastRunTimeMs_ = 0;
 };
 
 }  // namespace core

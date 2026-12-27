@@ -29,7 +29,7 @@ void setup() {
   web.begin(&link);
   // Pierwszy pełny rysunek statystyk od razu po starcie (zera, brak łącza),
   // zanim nadejdzie pierwszy pakiet `'U'` (pełny stan HUD).
-  display.updateStats(link.state(), link.route(), false);
+  display.updateStats(link.state(), false);
 }
 
 void loop() {
@@ -43,7 +43,6 @@ void loop() {
   const bool fresh = link.linkFresh();
   const bool stateDirty = link.takeStateDirty();
   const bool routeDirty = link.takeRouteDirty();
-  if (routeDirty) display.invalidateStats();
 
   const bool screenChanged = screen != lastScreen;
   if (screen == HudScreen::Map) {
@@ -53,8 +52,8 @@ void loop() {
     }
   } else {
     if (screenChanged) display.invalidateStats();
-    if (stateDirty || screenChanged || fresh != lastFresh || routeDirty) {
-      display.updateStats(link.state(), link.route(), fresh);
+    if (stateDirty || screenChanged || fresh != lastFresh) {
+      display.updateStats(link.state(), fresh);
     }
   }
 

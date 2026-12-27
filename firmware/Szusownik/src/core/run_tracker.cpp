@@ -17,6 +17,15 @@ void RunTracker::reset() {
   lowVal_ = 0.0f;
   currentRunMax_ = 0.0f;
   lastRunMax_ = 0.0f;
+  runStartMs_ = 0;
+  currentRunTimeMs_ = 0;
+  lastRunTimeMs_ = 0;
+}
+
+uint16_t RunTracker::displayRunTimeSec() const {
+  const uint32_t ms = (trend_ == -1) ? currentRunTimeMs_ : lastRunTimeMs_;
+  const uint32_t sec = ms / 1000UL;
+  return sec > 65535UL ? 65535 : static_cast<uint16_t>(sec);
 }
 
 float RunTracker::pushMovingAverage(float value) {
@@ -43,6 +52,7 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
   if (!fixValid) return false;
 
   const bool first = !started_;
+  const unsigned long prevSampleMs = prevMs_;
   const unsigned long dtMs = first ? 0UL : (nowMs - prevMs_);
   const bool gap = !first && dtMs >= cfg_.maxGapMs;
 
@@ -74,10 +84,16 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
     // Start albo twarda granica: zamykamy bieżący zjazd i zaczynamy od nowa
     // (przerwa >= 1 h nie może przenieść zjazdu przez lukę w danych).
     if (gap) {
-      lastRunMax_ = currentRunMax_;
+      if (trend_ == -1) {
+        lastRunMax_ = currentRunMax_;
+        lastRunTimeMs_ = static_cast<uint32_t>(prevSampleMs - runStartMs_);
+      }
       closed = true;
     }
-    currentRunMax_ = 0.0f;
+    // Po przerwie pokazujemy ostatni zamknięty zjazd (nie zero) aż do
+    // wykrycia kolejnego zjazdu, które i tak wyzeruje currentRunMax_.
+    currentRunMax_ = lastRunMax_;
+    currentRunTimeMs_ = 0;
     trend_ = 0;
     highVal_ = altSm_;
     lowVal_ = altSm_;
@@ -94,6 +110,8 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
       trend_ = -1;
       lowVal_ = altSm_;
       currentRunMax_ = 0.0f;
+      runStartMs_ = nowMs;
+      currentRunTimeMs_ = 0;
     }
   } else if (trend_ == 1) {
     if (altSm_ > highVal_) {
@@ -102,6 +120,8 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
       trend_ = -1;
       lowVal_ = altSm_;
       currentRunMax_ = 0.0f;
+      runStartMs_ = nowMs;
+      currentRunTimeMs_ = 0;
     }
   } else {  // trend_ == -1
     if (altSm_ < lowVal_) {
@@ -109,6 +129,8 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
     } else if (altSm_ >= lowVal_ + cfg_.reversalM) {
       lastRunMax_ = currentRunMax_;
       currentRunMax_ = 0.0f;
+      lastRunTimeMs_ = static_cast<uint32_t>(nowMs - runStartMs_);
+      currentRunTimeMs_ = 0;
       closed = true;
       trend_ = 1;
       highVal_ = altSm_;
@@ -116,6 +138,9 @@ bool RunTracker::update(float speedKmh, float altGpsM, float altBaroM, bool fixV
   }
 
   if (speedKmh > currentRunMax_) currentRunMax_ = speedKmh;
+  if (trend_ == -1) {
+    currentRunTimeMs_ = static_cast<uint32_t>(nowMs - runStartMs_);
+  }
   return closed;
 }
 

@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "config/hud_protocol.h"
 #include "core/hud_format.h"
 
 using namespace core;
@@ -16,6 +17,14 @@ TEST_CASE("hud_format: czas lokalny z offsetem i zawijaniem") {
   REQUIRE(std::string(b) == "23:30");
   formatLocalHm(-1, -1, 60, b, sizeof b);  // brak czasu z GNSS
   REQUIRE(std::string(b) == "--:--");
+}
+
+TEST_CASE("hud_format: minuty lokalne do pakietu HUD") {
+  REQUIRE(localMinutesOfDay(14, 23, 0) == 14 * 60 + 23);
+  REQUIRE(localMinutesOfDay(23, 30, 60) == 30);  // UTC+1 przez północ
+  REQUIRE(localMinutesOfDay(0, 30, -60) == 23 * 60 + 30);  // UTC-1
+  REQUIRE(localMinutesOfDay(-1, -1, 60) == HUD_CLOCK_UNKNOWN);
+  REQUIRE(localMinutesOfDay(-1, 0, 60) == HUD_CLOCK_UNKNOWN);
 }
 
 TEST_CASE("hud_format: clamp wartości liczbowych") {

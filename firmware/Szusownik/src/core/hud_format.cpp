@@ -3,7 +3,17 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../config/hud_protocol.h"
+
 namespace core {
+
+uint16_t localMinutesOfDay(int utcHour, int utcMinute, int offsetMin) {
+  if (utcHour < 0 || utcMinute < 0) return HUD_CLOCK_UNKNOWN;
+  int total = utcHour * 60 + utcMinute + offsetMin;
+  total %= 1440;
+  if (total < 0) total += 1440;
+  return static_cast<uint16_t>(total);
+}
 
 void formatLocalHm(int utcHour, int utcMinute, int offsetMin, char* out, size_t n) {
   if (!out || n == 0) return;

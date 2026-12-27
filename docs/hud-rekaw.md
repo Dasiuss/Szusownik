@@ -86,32 +86,43 @@ Zmiana protokołu: edytuj JSON, uruchom `node scripts/gen-hud-protocol.mjs`
 (albo `npm run gen:hud-protocol` w `web/`). Test
 `web/src/lib/hudProtocol.test.ts` pilnuje, że oba pliki są aktualne.
 
-### Pakiet `'U'` (pełny stan HUD: telemetria + pozycja) — 25 B, Szusownik -> HudRekaw, unicast
+### Pakiet `'U'` (pełny stan HUD: telemetria + pozycja) — 29 B, Szusownik -> HudRekaw, unicast
 
 | Bajt | Znaczenie |
 | --- | --- |
 | 0 | `U` |
 | 1 | sekwencja uint8 |
-| 2..3 | speed uint16 LE [km/h] |
-| 4..5 | heading int16 LE [°], kurs (klamp do `HUD_ANGLE_MIN`..`HUD_ANGLE_MAX`); `-1` = nieznany |
-| 6..7 | average/MAX uint16 LE [km/h] |
-| 8..9 | remaining/REM uint16 LE (na razie stałe 0) |
-| 10..11 | total/TOT uint16 LE |
-| 12 | flagi: bit0 = `frame`, bit1 = `hasPosition` (jest pozycja) |
-| 13 | segmentIndex uint8: bieżący odcinek trasy, `HUD_SEGMENT_NONE` = brak |
-| 14 | zoom (indeks 0..4) |
-| 15..18 | lat int32 LE (stopnie × 1e7) |
-| 19..22 | lon int32 LE (stopnie × 1e7) |
-| 23..24 | fisheye uint16 LE (klamp 100..500) |
+| 2..3 | speed uint16 LE [km/h] — bieżąca prędkość |
+| 4..5 | max zjazdu uint16 LE [km/h] (`RunTracker::displayMaxKmh`) |
+| 6..7 | max dnia uint16 LE [km/h] (od włączenia Szusownika) |
+| 8..9 | dystans uint16 LE (`total`, km × `HUD_TOT_SCALE`) |
+| 10..11 | czas zjazdu uint16 LE [s] (`RunTracker::displayRunTimeSec`) |
+| 12..13 | godzina lokalna uint16 LE: minuty od północy 0..1439 albo `HUD_CLOCK_UNKNOWN` (0xFFFF) |
+| 14..15 | wysokość uint16 LE [m] (fuzja baro+GPS, clamp 0..65535) |
+| 16 | flagi: bit0 = `hasPosition` (jest pozycja); pozostałe bity 0 |
+| 17 | segmentIndex uint8: bieżący odcinek trasy, `HUD_SEGMENT_NONE` = brak |
+| 18 | zoom (indeks 0..4) |
+| 19..22 | lat int32 LE (stopnie × 1e7) |
+| 23..26 | lon int32 LE (stopnie × 1e7) |
+| 27..28 | fisheye uint16 LE (klamp 100..500) |
 
 **TOT jest w jednostkach `km × HUD_TOT_SCALE` (×10)**, czyli km z jednym
 miejscem po przecinku (np. `1234` → `123.4 km`). Odbiornik formatuje to przez
-`hudFormatTenthsKm` (`src/core/hud_format`).
+`hudFormatTenthsKm` (`src/core/hud_format`). Czas zjazdu jest w sekundach;
+`hudFormatRunTime` pokazuje `MM:SS` z clampem do `99:59`. Godzinę lokalną
+(format `HH:MM`, brak czasu → `--:--`) liczy Szusownik (`localMinutesOfDay`
+z UTC + `SZ_HUD_TZ_OFFSET_MIN`) i wysyła jako minuty od północy. Wysokość jest
+w metrach; Szusownik clampuje ją do `uint16` (0..65535), a odbiornik formatuje
+bez jednostki.
 
 `hasPosition = false` przed pierwszym fixem; po pierwszym fixie flaga zostaje
-`true`, a lat/lon/heading niosą ostatnie znane wartości (ekran nie gaśnie przy
+`true`, a lat/lon niosą ostatnie znane wartości (mapa i ekran nie gasną przy
 chwilowej utracie fixa). Pakiet **nie niesie trybu ekranu** — HudRekaw wybiera
 ekran lokalnie tact-switchem.
+
+Usunięte z `'U'` przy tej zmianie: `heading` (kurs — po wywaleniu strzałki
+nieużywany), `remaining` (REM — stałe 0), flaga `frame` (nieużywana) oraz
+`HUD_ANGLE_MIN/MAX`. `averageKmh` zostało przemianowane na `maxDayKmh`.
 
 ### Pakiet `'P'` (prośba o parowanie) — 2 B, Szusownik -> broadcast
 
@@ -235,8 +246,38 @@ Wysyłka periodyczna:
   razu (bez czekania na koniec okresu).
 
 Przed pierwszym fixem `'U'` leci z `hasPosition = false` (na mapie HudRekaw
-pokazuje wtedy `NO POSITION`); po pierwszym fixie flaga zostaje `true` z
-ostatnią znaną pozycją.
+pokazuje wtedy `NO POSITION`, a na statystykach `BRAK GPS`); po pierwszym fixie
+flaga zostaje `true` z ostatnią znaną pozycją.
+
+### Ekran statystyk (ST7789 240×240)
+
+Zatwierdzony układ „v3 / K1” (mockup: `docs/mockups/hud-statystyki-v3.html`,
+kolory: `docs/mockups/hud-statystyki-kolory.html`):
+
+- **Góra:** po lewej ikona góry 18×16 px (kontur `COLOR_CYAN`, poszarpana biała
+  czapa `COLOR_WHITE`) i wysokość [m] (`FreeSansBold12pt7b`, od x=26, baseline
+  18); po prawej zegar `HH:MM` lub `--:--` (ten sam font, prawy brzeg x=236,
+  baseline 18). Oba bez etykiet.
+- **Środek:** prędkość `FreeSansBold24pt7b` w skali 3× (105 px), wyśrodkowana
+  na x=120, baseline 124; bez `km/h` i bez `PREDKOSC`.
+- **Dół:** pionowa podziałka `COLOR_GRAY` na x=120 (y=132..239), bez tekstów
+  przy niej; dwie kolumny z etykietami w klasycznym foncie 5×7:
+  - lewa (zjazd): `MAX ZJAZDU` (`COLOR_VIOLET_BRIGHT` = 0xB45F) i `CZAS ZJAZDU`
+    (`COLOR_ORANGE`),
+  - prawa (dzień): `MAX DNIA` (`COLOR_RED`) i `DYSTANS` (`COLOR_YELLOW`).
+  Wartości `FreeSansBold18pt7b` (białe; szare, gdy brak świeżego łącza),
+  jednostki 5×7 szare (`km/h`, `km`). Etykiety są pełne, bez polskich znaków
+  (font ASCII-only).
+- **Statusy jako tekst** (bez kropki linku i strzałki kursu):
+  - brak świeżego łącza (`linkFresh() == false`): górny rząd zastępuje
+    pomarańczowy `BRAK SZUSOWNIKA` (FreeSans9pt7b, wyśrodkowany), a wartości
+    są szare,
+  - świeże łącze bez pierwszego fixa (`hasPosition == false`): przy ikonie
+    zamiast wysokości jest pomarańczowy `BRAK GPS`; zegar nadal pokazuje
+    ostatni znany czas albo `--:--`.
+- Rysowanie jest przyrostowe: layout (tło, podziałka, etykiety) rysuje się raz,
+  potem odświeżane są tylko zmienione pola. Ekran statystyk **nie zależy od
+  trasy** — odcinki trasy pokazuje mapa.
 
 ### Okna radia i backoff
 
@@ -254,8 +295,9 @@ radio tylko na czas wysyłki i gasi je po sprzętowym ACK-u unicastu (albo po
   (send callback, `ESP_NOW_SEND_SUCCESS`). Łącze uznajemy za aktualne, gdy ACK
   był w ciągu `HUD_LINK_TIMEOUT_MS` (11 s).
 
-Pola realne: speed, TOT, MAX (max dnia), heading (kurs), lat/lon. Pola stałe na
-razie: REM `0`, zoom `HUD_LOCATION_ZOOM` (1), fisheye `HUD_FISHEYE` (220).
+Pola realne: speed, max zjazdu, max dnia, dystans (TOT), czas zjazdu, godzina
+lokalna, wysokość, lat/lon. Pola stałe na razie: zoom `HUD_LOCATION_ZOOM` (1),
+fisheye `HUD_FISHEYE` (220).
 
 ### Zdarzenia z callbacków ESP-NOW (synchronizacja)
 
@@ -347,19 +389,16 @@ obecnej orientacji mapy (nadal wg najbliższej trasy zjazdowej). Punkty trasy s�
 metrach względem origin trasy; odbiornik przesuwa je do układu własnej mapy
 (`MAP_ORIGIN_*`) i przepuszcza przez tę samą projekcję „rybiego oka".
 
-Na dole ekranu pojawiają się **bieżący + 2 następne odcinki trasy**
+Na dole **mapy** pojawiają się **bieżący + 2 następne odcinki trasy**
 (`HUD_SEGMENTS_SHOWN`), z bieżącym w kolorze trasy. `segmentIndex` przychodzi z
-pakietu `'U'` (pełny stan HUD) (liczy go Szusownik z GNSS), więc lista działa
-zarówno na mapie, jak i na ekranie statystyk — niezależnie od wybranego lokalnie
-ekranu. Ekran statystyk przy aktywnej trasie rezerwuje dolny pas: wiersz `TOT`
-przesuwa się wyżej, a nazwy odcinków zajmują dolną krawędź. Trasa trzymana jest **tylko w RAM** (brak zapisu
+pakietu `'U'` (pełny stan HUD) (liczy go Szusownik z GNSS); ekran statystyk nie
+zależy od trasy i zawsze pokazuje pełny układ statów. Trasa trzymana jest **tylko w RAM** (brak zapisu
 we flashu). Po restarcie odbiornik ma pustą trasę i nie zna jeszcze Szusownika;
 gdy Szusownik przypisze go unicastem, Hud od razu zgłasza pakietem `'K'`
 (potwierdzenie trasy) swój aktualny stan (pusty blob), więc CRC się nie zgadza
 i Szusownik dosyła trasę ponownie. Potwierdzeniem dostarczenia jest jawny pakiet
 `'K'` (potwierdzenie trasy) — patrz §3 — a nie heartbeat.
-Zmiana trasy wymusza przerysowanie mapy (`routeCrc` w martwej strefie)
-i unieważnienie layoutu statystyk.
+Zmiana trasy wymusza przerysowanie mapy (`routeCrc` w martwej strefie).
 
 Nazwy odcinków trasy i nazwy wgrane w mapę flash są czystym ASCII. Zarówno PWA
 (`routeTransfer.ts`), jak i generator mapy (`scripts/build-map.mjs`) korzystają
@@ -412,7 +451,7 @@ Biblioteki: `Adafruit GFX`, `Adafruit ST7735 and ST7789`, `ESP8266WiFi`,
 - `src/config/` — piny, kolory, stałe, `hud_protocol.h` (generowany).
 - `src/core/` — czysta logika bez Arduino (dekodowanie pakietu `'U'`, reguła
   parowania `hudShouldAnswerPair`, logika przycisku `hudToggleScreen`/`HudButton`,
-  matematyka mapy, format TOT); pokryta testami hostowymi.
+  matematyka mapy, format TOT / godziny / czasu zjazdu); pokryta testami hostowymi.
 - `src/display/` — ST7789: layout statystyk (przyrostowo) i rysowanie mapy.
 - `src/link/` — hybryda WiFi + odbiór ESP-NOW + stan łącza.
 - `src/web/` — serwer HTTP, ArduinoOTA, `/update`.
@@ -426,7 +465,8 @@ Biblioteki: `Adafruit GFX`, `Adafruit ST7735 and ST7789`, `ESP8266WiFi`,
   (`hudShouldAnswerPair`) ma test w `test_hud_packet.cpp`, a przełączanie ekranu
   i debounce przycisku w `test_hud_control.cpp`.
 - Kontrakt protokołu: `web/src/lib/hudProtocol.test.ts` (`npm test` w `web/`).
-- Render, realne ESP-NOW, WiFi i OTA pozostają manualne (`docs/testy.md`).
+- Render statystyk (układ v3/K1: pozycje, kolory, ikona, podziałka, statusy),
+  realne ESP-NOW, WiFi i OTA pozostają manualne (`docs/testy.md`).
 
 ## 9. Ograniczenia
 
@@ -442,4 +482,6 @@ Biblioteki: `Adafruit GFX`, `Adafruit ST7735 and ST7789`, `ESP8266WiFi`,
   wraca do statystyk.
 - Przy połączeniu z routerem HudRekaw zmienia kanał i traci łączność z
   Szusownikiem (kanał 1). Docelowo oba urządzenia są poza zasięgiem routera.
-- Nazwa pola `average` nadal odpowiada etykiecie `MAX` (spadek z DisplayTest).
+- Ekran statystyk nie wyświetla już kursu ani pozostałego dystansu — pola
+  `heading` i `remaining` zostały usunięte z pakietu `'U'`; `maxDay` jest
+  osobnym polem (koniec z nazwą `average`).

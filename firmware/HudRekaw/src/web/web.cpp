@@ -60,13 +60,19 @@ void Web::handleRoot() {
             "</p>";
     const HudState& t = link_->state();
     char total[10];
+    char runTime[8];
+    char clock[8];
     hudFormatTenthsKm(t.totalTenthsKm, total, sizeof(total));
+    hudFormatRunTime(t.runTimeSec, runTime, sizeof(runTime));
+    hudFormatClock(t.clockMinutes, clock, sizeof(clock));
     html += "<ul>";
     html += "<li>SPD " + String(t.speed) + "</li>";
-    html += "<li>REM " + String(t.remaining) + "</li>";
-    html += "<li>MAX " + String(t.average) + "</li>";
-    html += "<li>TOT " + String(total) + " km</li>";
-    html += "<li>NAV " + String(t.heading) + "</li>";
+    html += "<li>MAX ZJAZDU " + String(t.maxRun) + "</li>";
+    html += "<li>MAX DNIA " + String(t.maxDay) + "</li>";
+    html += "<li>CZAS ZJAZDU " + String(runTime) + "</li>";
+    html += "<li>DYSTANS " + String(total) + " km</li>";
+    html += "<li>WYSOKOSC " + String(t.altitudeM) + " m</li>";
+    html += "<li>GODZINA " + String(clock) + "</li>";
     html += "</ul>";
   }
   html += F("<p><a href='/update'>Firmware update</a></p></body></html>");

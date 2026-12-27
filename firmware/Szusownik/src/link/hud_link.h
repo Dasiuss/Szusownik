@@ -7,9 +7,12 @@
 struct HudInput {
   bool fix = false;
   float speedKmh = 0.0f;
+  uint16_t maxRunKmh = 0;
   uint16_t maxDayKmh = 0;
-  int16_t heading = 0;
   float totalKm = 0.0f;
+  uint16_t runTimeSec = 0;
+  uint16_t clockMinutes = HUD_CLOCK_UNKNOWN;
+  float altitudeM = 0.0f;
   int32_t latE7 = 0;
   int32_t lonE7 = 0;
   uint8_t segmentIndex = 255;  // HUD_SEGMENT_NONE — bieżący odcinek trasy
