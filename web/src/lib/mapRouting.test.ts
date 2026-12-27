@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "./mapData.ts";
-import { findRoute, snapToPiste, snapToRoute, trimRoute } from "./mapRouting.ts";
+import { findRoute, snapToPiste, snapToRoute, trimRoute, type RouteResult } from "./mapRouting.ts";
 import { lineFeature, planeElevation, straightPiste } from "../../test/skiArea.ts";
 
 const A0: Position = [10.98, 46.97];
 const A1: Position = [10.984, 46.966];
 const B1: Position = [10.988, 46.96];
+
+function segmentDistance(a: Position, b: Position): number {
+  const latitude = ((a[1] + b[1]) / 2) * Math.PI / 180;
+  const longitudeScale = 111320 * Math.max(Math.cos(latitude), 0.1);
+  return Math.hypot((b[0] - a[0]) * longitudeScale, (b[1] - a[1]) * 111320);
+}
+
+function renderedRouteLength(route: RouteResult): number {
+  let total = 0;
+  for (const feature of route.segments.features) {
+    const coordinates = feature.geometry.coordinates;
+    for (let index = 1; index < coordinates.length; index += 1) {
+      total += segmentDistance(coordinates[index - 1], coordinates[index]);
+    }
+  }
+  return total;
+}
 
 describe("findRoute", () => {
   it("start i cel na tej samej trasie", async () => {
@@ -101,6 +118,19 @@ describe("snapToRoute / trimRoute", () => {
     expect(trimmed).not.toBeNull();
     expect(trimmed!.distanceM).toBeLessThan(route.distanceM);
     expect(trimmed!.distanceM).toBeGreaterThan(0);
+    expect(trimmed!.distanceM).toBeCloseTo(renderedRouteLength(trimmed!), 0);
+  });
+
+  it("dystans panelu routingu obejmuje wszystkie odcinki narysowanej trasy", async () => {
+    const features = [
+      straightPiste("piste/A", A0, [10.982, 46.968]),
+      straightPiste("piste/B", [10.982, 46.968], A1),
+      straightPiste("piste/C", A1, B1),
+    ];
+    const route = await findRoute(features, A0, B1);
+    expect(route.sequence.map((item) => item.uid)).toEqual(["piste/A", "piste/B", "piste/C"]);
+    expect(route.distanceM).toBeCloseTo(renderedRouteLength(route), 0);
+    expect(route.distanceM).toBeGreaterThan(segmentDistance(A0, B1));
   });
 });
 

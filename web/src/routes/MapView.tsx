@@ -7,6 +7,7 @@ import { LiftIcon, LIFT_EMPTY_IMAGE_ID, LIFT_ICON_IMAGE_EXPRESSION, LIFT_MAP_IMA
 import { getAllRuns, getAllStoredSamples } from "../lib/data.ts";
 import { useDevice } from "../lib/device.tsx";
 import { findRoute, snapToPiste, snapToRoute, trimRoute, type RouteResult } from "../lib/mapRouting.ts";
+import { groupFeatureStats, referenceCoordinateForFeatures } from "../lib/mapSelection.ts";
 import { routeCoverage } from "../lib/routeCoverage.ts";
 import { encodeRoute } from "../lib/routeTransfer.ts";
 import { routeSyncNotice } from "../lib/routeSyncNotice.ts";
@@ -243,33 +244,8 @@ function terrainElevationAt(map: maplibregl.Map | null, coordinate: Position): n
   }
 }
 
-function featureStats(feature: SkiFeature, map: maplibregl.Map | null): { lengthM: number; elevationDifferenceM: number | null } {
-  const coordinates = featureCoordinates(feature);
-  let lengthM = 0;
-  let lowestElevation = Infinity;
-  let highestElevation = -Infinity;
-  let elevationCount = 0;
-
-  for (let index = 0; index < coordinates.length; index += 1) {
-    const coordinate = coordinates[index];
-    if (index > 0) lengthM += coordinateDistance(coordinates[index - 1], coordinate);
-    const elevation = terrainElevationAt(map, coordinate);
-    if (elevation !== null) {
-      lowestElevation = Math.min(lowestElevation, elevation);
-      highestElevation = Math.max(highestElevation, elevation);
-      elevationCount += 1;
-    }
-  }
-
-  return {
-    lengthM,
-    elevationDifferenceM: elevationCount >= 2 ? highestElevation - lowestElevation : null,
-  };
-}
-
 function featureReferenceCoordinate(feature: SkiFeature): Position | null {
-  const coordinates = featureCoordinates(feature);
-  return coordinates[Math.floor(coordinates.length / 2)] ?? coordinates[0] ?? null;
+  return referenceCoordinateForFeatures([feature]);
 }
 
 function formatDistance(distanceM: number | null): string {
@@ -295,10 +271,10 @@ function groomingLabel(grooming: string): string {
   return grooming;
 }
 
-function selectedFeatureFor(feature: SkiFeature, source: "pistes" | "lifts", ids: string[], map: maplibregl.Map | null, navigationCoordinate: Position | null = null): SelectedFeature {
+function selectedFeatureFor(feature: SkiFeature, groupFeatures: SkiFeature[], source: "pistes" | "lifts", ids: string[], map: maplibregl.Map | null, navigationCoordinate: Position | null = null): SelectedFeature {
   const properties = feature.properties;
   const kind = source === "lifts" ? "lift" : "piste";
-  const stats = featureStats(feature, map);
+  const stats = groupFeatureStats(groupFeatures, (coordinate) => terrainElevationAt(map, coordinate));
   return {
     source,
     ids,
@@ -678,9 +654,13 @@ function MapViewContent() {
         if (!feature) return;
         const uid = String(feature.properties?.uid ?? feature.id ?? "");
          const group = itemIndexRef.current.get(uid);
+         const ids = group?.ids ?? [uid];
          const dataFeature = mapDataRef.current[source].features.find((candidate) => candidate.properties.uid === uid);
          if (!dataFeature) return;
-         const next = selectedFeatureFor(dataFeature, source, group?.ids ?? [uid], map, [event.lngLat.lng, event.lngLat.lat]);
+         const groupFeatures = ids
+           .map((id) => mapDataRef.current[source].features.find((candidate) => candidate.properties.uid === id))
+           .filter((candidate): candidate is SkiFeature => Boolean(candidate));
+         const next = selectedFeatureFor(dataFeature, groupFeatures.length > 0 ? groupFeatures : [dataFeature], source, ids, map, [event.lngLat.lng, event.lngLat.lat]);
          clearHighlightedFeature();
          for (const id of next.ids) map.setFeatureState({ source, id }, { selected: true });
         highlightedRef.current = next;
@@ -923,11 +903,15 @@ function MapViewContent() {
 
   function selectMapItem(item: MapItem): void {
     const map = mapRef.current;
-    const feature = featureIndex.get(item.ids[0]);
+    const features = item.ids
+      .map((id) => featureIndex.get(id))
+      .filter((candidate): candidate is SkiFeature => Boolean(candidate));
+    const feature = features[0];
     if (!map || !feature) return;
     clearHighlightedFeature();
     for (const id of item.ids) map.setFeatureState({ source: item.source, id }, { selected: true });
-    const next = selectedFeatureFor(feature, item.source, item.ids, map, featureReferenceCoordinate(feature));
+    const reference = referenceCoordinateForFeatures(features) ?? featureReferenceCoordinate(feature);
+    const next = selectedFeatureFor(feature, features, item.source, item.ids, map, reference);
     highlightedRef.current = next;
     setSelected(next);
     blinkSelection(item.source, item.ids);
@@ -1008,7 +992,12 @@ function MapViewContent() {
     if (selected.kind !== "parking") {
       const feature = featureIndex.get(selected.uid);
       if (!feature) return;
-      target = selected.navigationCoordinate ?? featureReferenceCoordinate(feature) ?? DEFAULT_NAVIGATION_START;
+      const groupFeatures = selected.ids
+        .map((id) => featureIndex.get(id))
+        .filter((candidate): candidate is SkiFeature => Boolean(candidate));
+      target = selected.navigationCoordinate
+        ?? referenceCoordinateForFeatures(groupFeatures.length > 0 ? groupFeatures : [feature])
+        ?? DEFAULT_NAVIGATION_START;
       liftUid = selected.kind === "lift" ? selected.uid : undefined;
     }
     const snapRadius = selected.kind === "parking" ? PARKING_SNAP_RADIUS_M : undefined;

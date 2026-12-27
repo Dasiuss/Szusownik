@@ -436,12 +436,16 @@ połączeniu. Dalsza droga trasy (Szusownik -> HudRekaw) i rysowanie są w
 `docs/hud-rekaw.md`.
 
 Karta zaznaczonej trasy pokazuje `opening_hours`, `grooming`, długość oraz bezwzględną różnicę
-między najniższą i najwyższą próbką geometrii z DEM. Ma również przycisk
+między najniższą i najwyższą próbką geometrii z DEM. Statystyki liczone są dla
+całej trasy zgrupowanej po `site + label` (wszystkie odcinki OSM tej samej
+trasy), a nie tylko dla klikniętego lub pierwszego odcinka — dotyczy to
+długości, różnicy wysokości i średniego nachylenia. Ma również przycisk
 `Nawiguj`, który używa pozycji GPS jako startu lub domyślnego parkingu P1 przy braku GPS.
 Po udanym wyznaczeniu trasy karta szczegółów zamyka się razem z panelem
 wyszukiwania; przy błędzie (brak trasy w pobliżu celu) karta zostaje otwarta.
 Po zaznaczeniu kliknięciem na mapie prowadzi do dokładnego miejsca kliknięcia;
-wybór z listy używa punktu referencyjnego w środku geometrii.
+wybór z listy używa punktu referencyjnego w środku geometrii całej trasy
+(licząc długość wszystkich jej odcinków).
 
 `classic` nie jest wyświetlane. Dla niestandardowego groomingu informacja jest
 pokazywana pod trudnością. Długość, różnica wysokości i średnie nachylenie są
