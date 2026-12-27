@@ -1,6 +1,7 @@
 #pragma once
 // HudRekaw v1 — ESP8266 + ST7789 240x240 ("rękaw"). Odbiornik ESP-NOW od
-// Szusownika; rysuje mapę z pozycją (postój/wolno) albo statystyki (w ruchu).
+// Szusownika; trzyma pełny stan `'U'` i lokalnie (tact-switch) wybiera ekran:
+// mapa albo statystyki.
 // Pinout i decyzje: docs/hud-rekaw.md. Ten nagłówek jest czysty (bez Arduino.h),
 // żeby korzystała z niego też czysta logika w src/core/ (testy hostowe).
 
@@ -19,6 +20,10 @@ static const int8_t TFT_BL_PIN = 5;
 static const uint32_t TFT_SPI_HZ = 40000000;
 static const int16_t TFT_WIDTH = 240;
 static const int16_t TFT_HEIGHT = 240;
+// Tact-switch zmiany ekranu (mapa <-> statystyki): GPIO4 (D2) do GND,
+// wewnętrzny pull-up, aktywny niski.
+static const int8_t BUTTON_PIN = 4;
+static const unsigned long BUTTON_DEBOUNCE_MS = 40;
 // Orientacja ekranu (0..3). HUD jest kwadratowy, więc obrót nie zmienia
 // layoutu ani mapy — zmienia tylko kierunek skanowania panelu (MADCTL).
 // 1 = obraz obrócony w prawo (CW), 3 = w lewo (CCW). Domyślnie 3 (montaż
@@ -61,14 +66,14 @@ static const int16_t ROUTE_LINE_THICKNESS = 4;
 static const unsigned long NET_ATTEMPT_TIMEOUT_MS = 12000;
 static const unsigned long NET_SEARCH_INTERVAL_MS = 30000;
 // Czas, po którym łącze z Szusownikiem uznajemy za nieaktualne. Wspólna stała
-// z SSOT protokołu (HUD_LINK_TIMEOUT_MS = 11 s): Szusownik w mapie nadaje `L`
-// tylko co 5 s, a przy braku ACK przechodzi w backoff 3 s — musi się zmieścić.
+// z SSOT protokołu (HUD_LINK_TIMEOUT_MS = 11 s): Szusownik nadaje stan `U` co
+// 1 s, a przy braku ACK przechodzi w backoff 3 s — musi się zmieścić.
 static const unsigned long LINK_TIMEOUT_MS = HUD_LINK_TIMEOUT_MS;
 static const unsigned long RENDER_MIN_INTERVAL_MS = 50;
 
 // Martwa strefa przerysowania mapy: rysujemy dopiero, gdy rower przesunął się
 // o >= MAP_REDRAW_MOVE_M albo kurs zmienił się o >= MAP_REDRAW_BEARING_DEG.
-// Zoom/fisheye i zmiana trybu wymuszają przerysowanie niezależnie od tego.
+// Zoom/fisheye, zmiana trasy i wejście w mapę wymuszają przerysowanie.
 static const float MAP_REDRAW_MOVE_M = 5.0f;
 static const int16_t MAP_REDRAW_BEARING_DEG = 8;
 

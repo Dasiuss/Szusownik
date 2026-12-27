@@ -15,83 +15,108 @@ bool bytesEqual(const uint8_t* data, size_t len, const uint8_t* expected) {
 
 }  // namespace
 
-TEST_CASE("HUD S: golden bajty (LE, TOT w 0,1 km, segmentIndex)") {
-  HudTelemetry t;
-  t.speedKmh = 42;
-  t.navAngle = 123;
-  t.averageKmh = 88;
-  t.remaining = 0;
-  t.totalTenthsKm = 1234;  // 123,4 km
-  t.frame = true;
-  t.segmentIndex = 3;
+TEST_CASE("HUD U: golden bajty (pelny stan: telemetria + pozycja)") {
+  HudState s;
+  s.speedKmh = 42;
+  s.heading = 123;
+  s.averageKmh = 88;
+  s.remaining = 0;
+  s.totalTenthsKm = 1234;  // 123,4 km
+  s.frame = true;
+  s.hasPosition = true;
+  s.segmentIndex = 3;
+  s.zoom = 1;
+  s.latE7 = 100000000;   // 0x05F5E100
+  s.lonE7 = -200000000;  // 0xF4143E00
+  s.fisheye = 220;
 
-  uint8_t out[16] = {0};
-  const size_t len = encodeHudTelemetry(out, sizeof(out), 7, t);
-  const uint8_t expected[14] = {
-      0x53,              // 'S'
+  uint8_t out[HUD_PKT_STATE_SIZE + 4] = {0};
+  const size_t len = encodeHudState(out, sizeof(out), 7, s);
+  const uint8_t expected[HUD_PKT_STATE_SIZE] = {
+      0x55,              // 'U'
       0x07,              // seq
       0x2A, 0x00,        // speed 42
-      0x7B, 0x00,        // navAngle 123
+      0x7B, 0x00,        // heading 123
       0x58, 0x00,        // average 88
       0x00, 0x00,        // remaining 0
       0xD2, 0x04,        // total 1234
-      0x01,              // frame
+      0x03,              // flags: frame + hasPosition
       0x03,              // segmentIndex
+      0x01,              // zoom
+      0x00, 0xE1, 0xF5, 0x05,  // lat 100000000
+      0x00, 0x3E, 0x14, 0xF4,  // lon -200000000
+      0xDC, 0x00,        // fisheye 220
   };
-  REQUIRE(len == 14);
+  REQUIRE(len == HUD_PKT_STATE_SIZE);
+  REQUIRE(HUD_PKT_STATE_SIZE == 25);
   REQUIRE(bytesEqual(out, len, expected));
 }
 
-TEST_CASE("HUD S: angle clamp i flaga frame") {
-  HudTelemetry t;
-  t.navAngle = -400;
-  t.frame = false;
-  uint8_t out[16] = {0};
-  REQUIRE(encodeHudTelemetry(out, sizeof(out), 0, t) == 14);
+TEST_CASE("HUD U: angle clamp i flagi") {
+  HudState s;
+  s.heading = -400;
+  s.frame = false;
+  s.hasPosition = false;
+  uint8_t out[HUD_PKT_STATE_SIZE] = {0};
+  REQUIRE(encodeHudState(out, sizeof(out), 0, s) == HUD_PKT_STATE_SIZE);
   REQUIRE(out[4] == static_cast<uint8_t>(-359 & 0xFF));
   REQUIRE(out[5] == static_cast<uint8_t>((-359 >> 8) & 0xFF));
   REQUIRE(out[12] == 0x00);
   REQUIRE(out[13] == HUD_SEGMENT_NONE);
 
-  t.navAngle = 400;
-  REQUIRE(encodeHudTelemetry(out, sizeof(out), 0, t) == 14);
+  s.heading = 400;
+  s.frame = true;
+  REQUIRE(encodeHudState(out, sizeof(out), 0, s) == HUD_PKT_STATE_SIZE);
   REQUIRE(out[4] == static_cast<uint8_t>(359 & 0xFF));
   REQUIRE(out[5] == static_cast<uint8_t>((359 >> 8) & 0xFF));
+  REQUIRE(out[12] == 0x01);
 }
 
-TEST_CASE("HUD L: golden bajty (lat/lon/heading/fisheye/segmentIndex LE)") {
-  HudLocation loc;
-  loc.mode = 1;
-  loc.zoom = 1;
-  loc.latE7 = 100000000;    // 0x05F5E100
-  loc.lonE7 = -200000000;   // 0xF4143E00
-  loc.heading = -45;
-  loc.fisheye = 220;
-  loc.segmentIndex = 2;
+TEST_CASE("HUD U: budowa stanu przed pierwszym fixem") {
+  HudFixState fix;
+  REQUIRE_FALSE(fix.haveFix);
+  REQUIRE_FALSE(hudUpdateFix(fix, false, 100, 200, 45));
+  const HudState s = hudBuildState(fix, -3.0f, 88, 12.34f, 2, -1);
+  REQUIRE_FALSE(s.hasPosition);
+  REQUIRE(s.speedKmh == 0);
+  REQUIRE(s.heading == -1);
+  REQUIRE(s.averageKmh == 88);
+  REQUIRE(s.remaining == 0);
+  REQUIRE(s.totalTenthsKm == 123);
+  REQUIRE(s.frame);
+  REQUIRE(s.segmentIndex == 2);
+  REQUIRE(s.zoom == HUD_LOCATION_ZOOM);
+  REQUIRE(s.fisheye == HUD_FISHEYE);
+}
 
-  uint8_t out[20] = {0};
-  const size_t len = encodeHudLocation(out, sizeof(out), 3, loc);
-  const uint8_t expected[17] = {
-      0x4C,              // 'L'
-      0x03,              // seq
-      0x01,              // mode
-      0x01,              // zoom
-      0x00, 0xE1, 0xF5, 0x05,  // lat 100000000
-      0x00, 0x3E, 0x14, 0xF4,  // lon -200000000
-      0xD3, 0xFF,        // heading -45
-      0xDC, 0x00,        // fisheye 220
-      0x02,              // segmentIndex
-  };
-  REQUIRE(len == 17);
-  REQUIRE(bytesEqual(out, len, expected));
+TEST_CASE("HUD U: pierwszy fix wymusza okno i zostaje sticky po utracie fixa") {
+  HudFixState fix;
+  REQUIRE(hudUpdateFix(fix, true, 100000000, -200000000, 123));
+  REQUIRE(fix.haveFix);
+  REQUIRE_FALSE(hudUpdateFix(fix, true, 100000001, -200000001, 130));
+  REQUIRE(fix.latE7 == 100000001);
+  REQUIRE(fix.lonE7 == -200000001);
+  REQUIRE(fix.heading == 130);
+  REQUIRE_FALSE(hudUpdateFix(fix, false, 0, 0, 0));
+  REQUIRE(fix.haveFix);
+  REQUIRE(fix.latE7 == 100000001);
+  REQUIRE(fix.lonE7 == -200000001);
+  REQUIRE(fix.heading == 130);
+
+  const HudState s = hudBuildState(fix, 42.6f, 90, 1.0f, HUD_SEGMENT_NONE, 0);
+  REQUIRE(s.hasPosition);
+  REQUIRE(s.speedKmh == 43);
+  REQUIRE(s.heading == 130);
+  REQUIRE(s.latE7 == 100000001);
+  REQUIRE(s.lonE7 == -200000001);
+  REQUIRE(s.totalTenthsKm == 10);
 }
 
 TEST_CASE("HUD: za maly bufor zwraca 0 bez zapisu") {
-  HudTelemetry t;
-  HudLocation loc;
+  HudState s;
   uint8_t out[4] = {0xAA, 0xAA, 0xAA, 0xAA};
-  REQUIRE(encodeHudTelemetry(out, sizeof(out), 1, t) == 0);
-  REQUIRE(encodeHudLocation(out, sizeof(out), 1, loc) == 0);
+  REQUIRE(encodeHudState(out, sizeof(out), 1, s) == 0);
+  REQUIRE(encodeHudState(nullptr, HUD_PKT_STATE_SIZE, 1, s) == 0);
   REQUIRE(out[0] == 0xAA);
 }
 
@@ -104,20 +129,12 @@ TEST_CASE("HUD: TOT (0,1 km) z obcieciem") {
   REQUIRE(hudTenthsKm(100000.0f) == 65535);
 }
 
-TEST_CASE("HUD: prog trybu 30 km/h") {
-  REQUIRE(hudModeForSpeed(0.0f) == HUD_MODE_MAP);
-  REQUIRE(hudModeForSpeed(30.0f) == HUD_MODE_MAP);
-  REQUIRE(hudModeForSpeed(30.01f) == HUD_MODE_STATS);
-  REQUIRE(hudModeForSpeed(80.0f) == HUD_MODE_STATS);
-}
-
 TEST_CASE("HUD: okres okna nadawania") {
-  // Bez potwierdzonego lacza nadajemy rzadko (backoff), niezaleznie od trybu.
-  REQUIRE(hudWindowPeriodMs(false, HUD_MODE_STATS) == HUD_SEND_BACKOFF_MS);
-  REQUIRE(hudWindowPeriodMs(false, HUD_MODE_MAP) == HUD_SEND_BACKOFF_MS);
-  // Z potwierdzonym laczem okres zalezy od trybu.
-  REQUIRE(hudWindowPeriodMs(true, HUD_MODE_STATS) == HUD_SEND_TELEMETRY_MS);
-  REQUIRE(hudWindowPeriodMs(true, HUD_MODE_MAP) == HUD_SEND_LOCATION_MS);
+  // Bez potwierdzonego lacza nadajemy rzadko (backoff).
+  REQUIRE(hudWindowPeriodMs(false) == HUD_SEND_BACKOFF_MS);
+  // Z potwierdzonym laczem stalY rytm pelnego stanu.
+  REQUIRE(hudWindowPeriodMs(true) == HUD_SEND_STATE_MS);
+  REQUIRE(HUD_SEND_STATE_MS == 1000);
 }
 
 TEST_CASE("HUD: prosba o parowanie (kodowanie)") {
@@ -147,7 +164,7 @@ TEST_CASE("HUD: potwierdzenie trasy (dekodowanie)") {
   REQUIRE(confirm.hasRoute == true);
   REQUIRE(decodeHudRouteConfirm(packet, 4, confirm) == 0);
 
-  const uint8_t wrong[8] = {'S', 0, 0, 0, 0, 0, 0, 0};
+  const uint8_t wrong[8] = {'X', 0, 0, 0, 0, 0, 0, 0};
   REQUIRE(decodeHudRouteConfirm(wrong, sizeof(wrong), confirm) == 0);
 }
 

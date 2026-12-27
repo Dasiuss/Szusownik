@@ -27,9 +27,9 @@ enum class HudPairResult : uint8_t {
 //
 // Radio jest DOMYŚLNIE WYŁĄCZONE (esp_wifi_stop). Otwieramy je na krótkie okno
 // tylko po to, żeby wysłać zaległe pakiety, po czym gasimy je po sprzętowym ACK
-// unicastu (albo po HUD_TX_ACK_GRACE_MS). Okres okien: w statystykach `S` co
-// HUD_SEND_TELEMETRY_MS, w mapie `L` co HUD_SEND_LOCATION_MS. Gdy łącze nie jest
-// potwierdzone (brak niedawnego ACK), nadajemy nie częściej niż HUD_SEND_BACKOFF_MS.
+// unicastu (albo po HUD_TX_ACK_GRACE_MS). Okres okien: pełny stan `'U'`
+// (telemetria + pozycja) co HUD_SEND_STATE_MS. Gdy łącze nie jest potwierdzone
+// (brak niedawnego ACK), nadajemy nie częściej niż HUD_SEND_BACKOFF_MS.
 //
 // Adresat jest zawsze unicastem do MAC-a Huda z NVS — dzięki temu dwa zestawy na
 // stoku się nie mieszają. Jedyne użycie broadcastu to prośba o parowanie `P`
@@ -66,7 +66,8 @@ class HudLink {
  private:
   enum class Phase : uint8_t { Idle, Tx, Route, Confirm, Pair };
 
-  // Zdarzenie z callbacku odbioru (type = 'Q' albo 'K').
+  // Zdarzenie z callbacku odbioru (`'Q'` = odpowiedź na parowanie,
+  // `'K'` = potwierdzenie trasy).
   struct RxEvent {
     uint8_t type;
     uint8_t mac[6];  // nadawca (src_addr ESP-NOW)
@@ -86,9 +87,8 @@ class HudLink {
   int inflightCount();
   bool takeAckFailed();
   bool linkRecent(unsigned long now);
-  void openTelemetryWindow(unsigned long now, const HudInput& in);
-  void sendTelemetry(unsigned long now, const HudInput& in);
-  bool sendLocation(unsigned long now, uint8_t mode);
+  void openStateWindow(unsigned long now, const HudInput& in);
+  bool sendState(const HudInput& in);
   void serviceRoute(unsigned long now);
   void servicePairing(unsigned long now);
   void startRoute(unsigned long now);
@@ -104,10 +104,10 @@ class HudLink {
   bool ready_ = false;
   bool radio_ = false;
   bool paused_ = false;
-  // Diagnostyka 4A: radio włączamy i gasimy co okno telemetrii, więc nie
-  // logujemy każdego przełączenia (byłby szum). Mierzymy koszt przełączenia
-  // związanego z pauzą na transfer BLE: `logRadioOn_` przechwytuje czas
-  // najbliższego radioOn() po wznowieniu.
+  // Diagnostyka 4A: radio włączamy i gasimy co okno stanu `'U'` (pełny stan
+  // HUD), więc nie logujemy każdego przełączenia (byłby szum). Mierzymy koszt
+  // przełączenia związanego z pauzą na transfer BLE: `logRadioOn_` przechwytuje
+  // czas najbliższego radioOn() po wznowieniu.
   bool logRadioOn_ = false;
   uint8_t peerMac_[6] = {0};
   bool peerValid_ = false;
@@ -129,20 +129,10 @@ class HudLink {
   unsigned long ackDeadlineMs_ = 0;
   bool forceWindow_ = false;
 
-  uint8_t seqS_ = 0;
-  uint8_t seqL_ = 0;
+  uint8_t seqU_ = 0;
   uint8_t seqR_ = 0;
   uint8_t seqP_ = 0;
-  uint8_t mode_ = HUD_MODE_STATS;
-  int lastMode_ = -1;
-  bool modeChanged_ = false;
-  unsigned long lastSMs_ = 0;
-  unsigned long lastLMs_ = 0;
-  bool haveFix_ = false;
-  int32_t lastLatE7_ = 0;
-  int32_t lastLonE7_ = 0;
-  int16_t lastHeading_ = -1;
-  uint8_t lastSegmentIndex_ = HUD_SEGMENT_NONE;
+  HudFixState fix_;
 
   // Trasa do przekazania + stan potwierdzenia z Huda (`K`).
   const uint8_t* routeData_ = nullptr;

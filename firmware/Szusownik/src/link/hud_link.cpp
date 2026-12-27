@@ -74,7 +74,7 @@ bool HudLink::radioOn() {
   portEXIT_CRITICAL(&stateMux_);
   radio_ = true;
   // Diagnostyka 4A: log tylko po pauzie na transfer BLE (patrz `logRadioOn_`),
-  // nie przy każdym oknie telemetrii.
+  // nie przy każdym oknie stanu `'U'` (pełny stan HUD).
   if (logRadioOn_) {
     logRadioOn_ = false;
     SZ_LOGIF("HUD radio ON %lu ms t=%lu", millis() - t0, millis());
@@ -236,7 +236,7 @@ bool HudLink::routeConfirmed() const {
 }
 
 void HudLink::scheduleNextWindow(unsigned long now) {
-  nextWindowMs_ = now + hudWindowPeriodMs(peerLinked(now), mode_);
+  nextWindowMs_ = now + hudWindowPeriodMs(peerLinked(now));
 }
 
 void HudLink::setRoute(const uint8_t* data, uint16_t len, uint32_t crc) {
@@ -295,8 +295,9 @@ void HudLink::tick(unsigned long nowMs, const HudInput& in, bool paused) {
 
   if (paused) {
     // Transfer BLE ma priorytet — nie zabieramy wspólnego radia. Radio i tak
-    // gaśnie co okno telemetrii, ale logujemy TYLKO to przełączenie, bo działa
-    // się ono w chwili startu transferu i pozwala skorelować je z NACK/replay.
+    // gaśnie co okno stanu `'U'` (pełny stan HUD), ale logujemy TYLKO to
+    // przełączenie, bo działa się ono w chwili startu transferu i pozwala
+    // skorelować je z NACK/replay.
     const unsigned long t0 = millis();
     if (radio_) radioOff();
     if (!paused_) {
@@ -313,18 +314,8 @@ void HudLink::tick(unsigned long nowMs, const HudInput& in, bool paused) {
     SZ_LOGIF("HUD wznowienie po transferze BLE t=%lu", nowMs);
   }
 
-  mode_ = hudModeForSpeed(in.speedKmh);
-  modeChanged_ = static_cast<int>(mode_) != lastMode_;
-  lastMode_ = mode_;
-  lastSegmentIndex_ = in.segmentIndex;
-  if (modeChanged_) forceWindow_ = true;
-
-  if (in.fix) {
-    if (!haveFix_) forceWindow_ = true;  // pierwszy fix: pokaż mapę od razu
-    haveFix_ = true;
-    lastLatE7_ = in.latE7;
-    lastLonE7_ = in.lonE7;
-    lastHeading_ = in.heading;
+  if (hudUpdateFix(fix_, in.fix, in.latE7, in.lonE7, in.heading)) {
+    forceWindow_ = true;  // pierwszy fix: pełny stan z pozycją od razu
   }
 
   if (pairRequested_) {
@@ -349,7 +340,7 @@ void HudLink::tick(unsigned long nowMs, const HudInput& in, bool paused) {
         if (routeWantsSend(nowMs)) {
           startRoute(nowMs);
         } else {
-          openTelemetryWindow(nowMs, in);
+          openStateWindow(nowMs, in);
         }
       }
       break;
@@ -387,24 +378,12 @@ void HudLink::tick(unsigned long nowMs, const HudInput& in, bool paused) {
   }
 }
 
-void HudLink::openTelemetryWindow(unsigned long nowMs, const HudInput& in) {
+void HudLink::openStateWindow(unsigned long nowMs, const HudInput& in) {
   if (!peerValid_ || !radioOn()) {
     scheduleNextWindow(nowMs);
     return;
   }
-  bool sent = false;
-  if (mode_ == HUD_MODE_MAP) {
-    if (haveFix_ && (modeChanged_ || nowMs - lastLMs_ >= HUD_SEND_LOCATION_MS)) {
-      sent |= sendLocation(nowMs, HUD_MODE_MAP);
-    }
-  } else {
-    if (modeChanged_ && haveFix_) sent |= sendLocation(nowMs, HUD_MODE_STATS);
-    sendTelemetry(nowMs, in);
-    sent = true;
-  }
-  modeChanged_ = false;
-
-  if (!sent) {
+  if (!sendState(in)) {
     radioOff();
     scheduleNextWindow(nowMs);
     return;
@@ -413,39 +392,12 @@ void HudLink::openTelemetryWindow(unsigned long nowMs, const HudInput& in) {
   phase_ = Phase::Tx;
 }
 
-void HudLink::sendTelemetry(unsigned long nowMs, const HudInput& in) {
-  HudTelemetry t;
-  const float speed = in.speedKmh > 0.0f ? in.speedKmh : 0.0f;
-  t.speedKmh = static_cast<uint16_t>(lroundf(speed));
-  t.navAngle = in.heading;
-  t.averageKmh = in.maxDayKmh;
-  t.remaining = 0;  // REM — na razie stałe
-  t.totalTenthsKm = hudTenthsKm(in.totalKm);
-  t.frame = true;
-  t.segmentIndex = in.segmentIndex;
-
-  uint8_t packet[HUD_PKT_TELEMETRY_SIZE];
-  if (encodeHudTelemetry(packet, sizeof(packet), seqS_++, t)) {
-    sendToPeer(packet, HUD_PKT_TELEMETRY_SIZE);
-  }
-  lastSMs_ = nowMs;
-}
-
-bool HudLink::sendLocation(unsigned long nowMs, uint8_t mode) {
-  HudLocation loc;
-  loc.mode = mode;
-  loc.zoom = HUD_LOCATION_ZOOM;
-  loc.latE7 = lastLatE7_;
-  loc.lonE7 = lastLonE7_;
-  loc.heading = lastHeading_;
-  loc.fisheye = HUD_FISHEYE;
-  loc.segmentIndex = haveFix_ ? lastSegmentIndex_ : HUD_SEGMENT_NONE;
-
-  uint8_t packet[HUD_PKT_LOCATION_SIZE];
-  if (!encodeHudLocation(packet, sizeof(packet), seqL_++, loc)) return false;
-  if (!sendToPeer(packet, HUD_PKT_LOCATION_SIZE)) return false;
-  lastLMs_ = nowMs;
-  return true;
+bool HudLink::sendState(const HudInput& in) {
+  const HudState s = hudBuildState(fix_, in.speedKmh, in.maxDayKmh, in.totalKm, in.segmentIndex,
+                                   in.heading);
+  uint8_t packet[HUD_PKT_STATE_SIZE];
+  if (!encodeHudState(packet, sizeof(packet), seqU_++, s)) return false;
+  return sendToPeer(packet, HUD_PKT_STATE_SIZE);
 }
 
 bool HudLink::routeWantsSend(unsigned long nowMs) {
@@ -468,7 +420,7 @@ void HudLink::startRoute(unsigned long nowMs) {
   routeCycle_ = 0;
   lastRouteAttemptMs_ = nowMs;
   chunkDeadlineMs_ = 0;
-  (void)takeAckFailed();  // świeży burst: nie dziedziczymy błędu z telemetrii
+  (void)takeAckFailed();  // świeży burst: nie dziedziczymy błędu z okna `'U'` (pełny stan HUD)
   phase_ = Phase::Route;
 }
 

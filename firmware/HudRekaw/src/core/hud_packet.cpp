@@ -26,34 +26,27 @@ uint32_t getU32(const uint8_t* in) {
 
 }  // namespace
 
-size_t decodeHudTelemetry(const uint8_t* in, size_t len, HudTelemetry& out) {
-  if (in == nullptr || len < HUD_PKT_TELEMETRY_SIZE) return 0;
-  if (in[0] != static_cast<uint8_t>(HUD_PKT_TELEMETRY)) return 0;
+size_t decodeHudState(const uint8_t* in, size_t len, HudState& out) {
+  if (in == nullptr || len < HUD_PKT_STATE_SIZE) return 0;
+  if (in[0] != static_cast<uint8_t>(HUD_PKT_STATE)) return 0;
+  out.seq = in[1];
   out.speed = getU16(in + 2);
-  out.navAngle = getI16(in + 4);
-  if (out.navAngle < HUD_ANGLE_MIN) out.navAngle = static_cast<int16_t>(HUD_ANGLE_MIN);
-  if (out.navAngle > HUD_ANGLE_MAX) out.navAngle = static_cast<int16_t>(HUD_ANGLE_MAX);
+  out.heading = getI16(in + 4);
+  if (out.heading < HUD_ANGLE_MIN) out.heading = static_cast<int16_t>(HUD_ANGLE_MIN);
+  if (out.heading > HUD_ANGLE_MAX) out.heading = static_cast<int16_t>(HUD_ANGLE_MAX);
   out.average = getU16(in + 6);
   out.remaining = getU16(in + 8);
   out.totalTenthsKm = getU16(in + 10);
   out.frame = (in[12] & 0x01) != 0;
+  out.hasPosition = (in[12] & 0x02) != 0;
   out.segmentIndex = in[13];
-  return HUD_PKT_TELEMETRY_SIZE;
-}
-
-size_t decodeHudLocation(const uint8_t* in, size_t len, HudLocation& out) {
-  if (in == nullptr || len < HUD_PKT_LOCATION_SIZE) return 0;
-  if (in[0] != static_cast<uint8_t>(HUD_PKT_LOCATION)) return 0;
-  out.mode = in[2];
-  out.zoom = in[3];
-  out.latE7 = getI32(in + 4);
-  out.lonE7 = getI32(in + 8);
-  out.heading = getI16(in + 12);
-  out.fisheye = getU16(in + 14);
+  out.zoom = in[14];
+  out.latE7 = getI32(in + 15);
+  out.lonE7 = getI32(in + 19);
+  out.fisheye = getU16(in + 23);
   if (out.fisheye < HUD_FISHEYE_MIN) out.fisheye = static_cast<uint16_t>(HUD_FISHEYE_MIN);
   if (out.fisheye > HUD_FISHEYE_MAX) out.fisheye = static_cast<uint16_t>(HUD_FISHEYE_MAX);
-  out.segmentIndex = in[16];
-  return HUD_PKT_LOCATION_SIZE;
+  return HUD_PKT_STATE_SIZE;
 }
 
 size_t decodeHudPairRequest(const uint8_t* in, size_t len, HudPairRequest& out) {

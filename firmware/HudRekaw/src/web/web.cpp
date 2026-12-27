@@ -58,7 +58,7 @@ void Web::handleRoot() {
             (fresh ? String("fresh") : String("stale")) + ", last packet: " +
             (link_->linkSeen() ? String(link_->lastPacketAgeMs()) + " ms ago" : String("never")) +
             "</p>";
-    const HudTelemetry& t = link_->telemetry();
+    const HudState& t = link_->state();
     char total[10];
     hudFormatTenthsKm(t.totalTenthsKm, total, sizeof(total));
     html += "<ul>";
@@ -66,7 +66,7 @@ void Web::handleRoot() {
     html += "<li>REM " + String(t.remaining) + "</li>";
     html += "<li>MAX " + String(t.average) + "</li>";
     html += "<li>TOT " + String(total) + " km</li>";
-    html += "<li>NAV " + String(t.navAngle) + "</li>";
+    html += "<li>NAV " + String(t.heading) + "</li>";
     html += "</ul>";
   }
   html += F("<p><a href='/update'>Firmware update</a></p></body></html>");

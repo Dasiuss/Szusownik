@@ -7,31 +7,28 @@
 // Dekodowanie pakietów ESP-NOW HUD (Szusownik -> HudRekaw). Czysta logika bez
 // Arduino.h — testy hostowe w firmware/test/host/hudrekaw/.
 
-struct HudTelemetry {
+// Pełny stan HUD z pakietu `'U'`: telemetria + pozycja. Wybór ekranu jest
+// lokalny po stronie HudRekaw (przycisk), nie przychodzi w pakiecie.
+struct HudState {
+  uint8_t seq = 0;
   uint16_t speed = 0;
-  int16_t navAngle = 0;
-  uint16_t average = 0;       // pole MAX
-  uint16_t remaining = 0;     // pole REM
-  uint16_t totalTenthsKm = 0; // pole TOT = km * HUD_TOT_SCALE
+  int16_t heading = 0;
+  uint16_t average = 0;        // pole MAX
+  uint16_t remaining = 0;      // pole REM
+  uint16_t totalTenthsKm = 0;  // pole TOT = km * HUD_TOT_SCALE
   bool frame = true;
-  uint8_t segmentIndex = HUD_SEGMENT_NONE; // bieżący odcinek trasy
-};
-
-struct HudLocation {
-  uint8_t mode = 0;
-  uint8_t zoom = 1;
+  bool hasPosition = false;    // false = brak jeszcze pierwszego fixa
+  uint8_t segmentIndex = HUD_SEGMENT_NONE;  // bieżący odcinek trasy
+  uint8_t zoom = HUD_LOCATION_ZOOM;
   int32_t latE7 = 0;
   int32_t lonE7 = 0;
-  int16_t heading = -1;
-  uint16_t fisheye = 220;
-  uint8_t segmentIndex = HUD_SEGMENT_NONE; // bieżący odcinek trasy
+  uint16_t fisheye = HUD_FISHEYE;
 };
 
 // Zwraca liczbę skonsumowanych bajtów albo 0, gdy pakiet jest niepoprawny.
-size_t decodeHudTelemetry(const uint8_t* in, size_t len, HudTelemetry& out);
-size_t decodeHudLocation(const uint8_t* in, size_t len, HudLocation& out);
+size_t decodeHudState(const uint8_t* in, size_t len, HudState& out);
 
-// Prośba o parowanie od Szusownika (broadcast). Odpowiadamy pakietem `Q`.
+// Prośba o parowanie od Szusownika (broadcast). Odpowiadamy pakietem `'Q'`.
 struct HudPairRequest {
   uint8_t seq = 0;
 };

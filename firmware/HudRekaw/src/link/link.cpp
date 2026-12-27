@@ -77,20 +77,11 @@ void Link::handlePacket(const uint8_t* mac, const uint8_t* data, uint8_t len) {
     confirmPending_ = true;
   }
 
-  if (data[0] == static_cast<uint8_t>(HUD_PKT_TELEMETRY)) {
-    HudTelemetry decoded;
-    if (decodeHudTelemetry(data, len, decoded) == 0) return;
-    telemetry_ = decoded;
-    telemetryValid_ = true;
-    telemetryDirty_ = true;
-    linkSeen_ = true;
-    lastPacketMs_ = millis();
-  } else if (data[0] == static_cast<uint8_t>(HUD_PKT_LOCATION)) {
-    HudLocation decoded;
-    if (decodeHudLocation(data, len, decoded) == 0) return;
-    location_ = decoded;
-    locationValid_ = true;
-    locationDirty_ = true;
+  if (data[0] == static_cast<uint8_t>(HUD_PKT_STATE)) {
+    HudState decoded;
+    if (decodeHudState(data, len, decoded) == 0) return;
+    state_ = decoded;
+    stateDirty_ = true;
     linkSeen_ = true;
     lastPacketMs_ = millis();
   } else if (data[0] == static_cast<uint8_t>(HUD_PKT_ROUTE)) {
@@ -102,15 +93,9 @@ void Link::handlePacket(const uint8_t* mac, const uint8_t* data, uint8_t len) {
   }
 }
 
-bool Link::takeTelemetryDirty() {
-  const bool dirty = telemetryDirty_;
-  telemetryDirty_ = false;
-  return dirty;
-}
-
-bool Link::takeLocationDirty() {
-  const bool dirty = locationDirty_;
-  locationDirty_ = false;
+bool Link::takeStateDirty() {
+  const bool dirty = stateDirty_;
+  stateDirty_ = false;
   return dirty;
 }
 

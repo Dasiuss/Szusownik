@@ -7,33 +7,48 @@
 // Pakiety ESP-NOW HUD (Szusownik -> HudRekaw). SSOT: protocol/hud-espnow-v1.json
 // (generowane do config/hud_protocol.h). Czysta logika bez Arduino.h, żeby dała
 // się pokryć testami hostowymi (firmware/test/host).
+//
+// Pełny stan HUD (telemetria + pozycja) leci jednym pakietem `'U'`; HudRekaw
+// wybiera ekran lokalnie (przyciskiem) i sam decyduje, co z niego rysuje.
 
-struct HudTelemetry {
+struct HudState {
   uint16_t speedKmh = 0;       // realny
-  int16_t navAngle = 0;        // realny kurs; -1 = nieznany
+  int16_t heading = 0;         // realny kurs; -1 = nieznany
   uint16_t averageKmh = 0;     // pole MAX (tu: max dnia)
   uint16_t remaining = 0;      // pole REM (na razie stałe 0)
   uint16_t totalTenthsKm = 0;  // pole TOT = km * HUD_TOT_SCALE
   bool frame = true;
+  bool hasPosition = false;    // false = brak jeszcze pierwszego fixa
   uint8_t segmentIndex = HUD_SEGMENT_NONE;  // bieżący odcinek trasy (na dole ekranu)
-};
-
-struct HudLocation {
-  uint8_t mode = 0;      // HUD_MODE_STATS / HUD_MODE_MAP
-  uint8_t zoom = 1;
+  uint8_t zoom = HUD_LOCATION_ZOOM;
   int32_t latE7 = 0;
   int32_t lonE7 = 0;
-  int16_t heading = 0;   // -1 = nieznany
-  uint16_t fisheye = 220;
-  uint8_t segmentIndex = HUD_SEGMENT_NONE;  // bieżący odcinek trasy
+  uint16_t fisheye = HUD_FISHEYE;
 };
 
 // Zwraca liczbę zapisanych bajtów albo 0, gdy bufor jest za mały.
-size_t encodeHudTelemetry(uint8_t* out, size_t outLen, uint8_t seq, const HudTelemetry& t);
-size_t encodeHudLocation(uint8_t* out, size_t outLen, uint8_t seq, const HudLocation& loc);
+size_t encodeHudState(uint8_t* out, size_t outLen, uint8_t seq, const HudState& s);
+
+// Ostatnia znana pozycja Szusownika. Po pierwszym fixie flaga `haveFix` zostaje
+// true (sticky), a lat/lon/heading niosą ostatnie znane wartości — ekran
+// HudRekaw nie gaśnie przy chwilowej utracie fixa.
+struct HudFixState {
+  bool haveFix = false;
+  int32_t latE7 = 0;
+  int32_t lonE7 = 0;
+  int16_t heading = -1;
+};
+
+// Aktualizuje ostatnią znaną pozycję z bieżącej próbki GNSS. Zwraca true tylko
+// przy pierwszym fixie (wywołujący otwiera wtedy natychmiastowe okno `'U'`).
+bool hudUpdateFix(HudFixState& fix, bool validFix, int32_t latE7, int32_t lonE7, int16_t heading);
+
+// Buduje pełny stan HUD `'U'` z ostatniej znanej pozycji i bieżących statystyk.
+HudState hudBuildState(const HudFixState& fix, float speedKmh, uint16_t maxDayKmh, float totalKm,
+                       uint8_t segmentIndex, int16_t headingIfNoFix);
 
 // Prośba o parowanie (Szusownik -> broadcast). Jedyne użycie broadcastu: Szusownik
-// nie zna jeszcze MAC-a Huda. Odpowiedzią jest `Q` (HudRekaw -> Szusownik), a MAC
+// nie zna jeszcze MAC-a Huda. Odpowiedzią jest `'Q'` (HudRekaw -> Szusownik), a MAC
 // Huda Szusownik bierze z metadanych ESP-NOW (src_addr), nie z treści pakietu.
 struct HudPairRequest {
   uint8_t seq = 0;
@@ -68,8 +83,6 @@ size_t encodeHudRouteChunk(uint8_t* out, size_t outLen, uint8_t seq, uint8_t chu
 
 // Dystans [km] -> TOT (km * HUD_TOT_SCALE), z obcięciem do zakresu uint16.
 uint16_t hudTenthsKm(float km);
-// Tryb HUD wg prędkości: > HUD_STATS_ABOVE_KMH -> statystyki, inaczej mapa.
-uint8_t hudModeForSpeed(float kmh);
 
 // Liczba chunków trasy dla bloba długości `len` (0 dla pustego bloba).
 uint8_t hudRouteChunkCount(uint16_t len);
@@ -78,13 +91,13 @@ uint8_t hudRouteChunkCount(uint16_t len);
 // w trakcie wysyłki zostanie zastąpiona krótszą.
 uint16_t hudRouteChunkLen(uint16_t len, uint8_t chunkIndex);
 
-// Czy pakiet `K` (potwierdzenie trasy) pochodzi od sparowanego Huda. Potwierdzenie
+// Czy pakiet `'K'` (potwierdzenie trasy) pochodzi od sparowanego Huda. Potwierdzenie
 // bez sparowanego MAC-a albo z obcego MAC-a jest ignorowane — inaczej po
 // sparowaniu innego HudRekaw stary CRC zablokowałby wysyłkę bieżącej trasy.
 bool hudConfirmFromPeer(const uint8_t* mac, const uint8_t* peerMac, bool peerValid);
 
 // Okres między oknami nadawania (ms). Gdy łącze nie jest potwierdzone (brak
 // niedawnego ACK), nadajemy rzadko (HUD_SEND_BACKOFF_MS), żeby nie grzać radia
-// w poszukiwaniu nieobecnego Huda. Przy potwierdzonym łączu okres zależy od
-// trybu: statystyki `S` co HUD_SEND_TELEMETRY_MS, mapa `L` co HUD_SEND_LOCATION_MS.
-unsigned long hudWindowPeriodMs(bool peerLinked, uint8_t mode);
+// w poszukiwaniu nieobecnego Huda. Przy potwierdzonym łączu pełny stan `'U'`
+// leci co HUD_SEND_STATE_MS.
+unsigned long hudWindowPeriodMs(bool peerLinked);

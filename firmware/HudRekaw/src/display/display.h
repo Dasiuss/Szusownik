@@ -12,6 +12,9 @@
 // przekroczeniu martwej strefy (ruch/kurs/zoom/fisheye albo force). Zwraca true
 // gdy faktycznie przerysowała.
 //
+// Gdy w stanie `'U'` nie ma jeszcze pozycji (`hasPosition == false`), mapa
+// pokazuje czytelny stan "NO POSITION" zamiast poprzedniego ekranu.
+//
 // Gdy Szusownik przekazał trasę, mapa rysuje ją wyróżnioną (gruba niebieska
 // linia), a na dole pojawiają się bieżący i następne odcinki trasy.
 class Display {
@@ -19,8 +22,8 @@ class Display {
   bool begin();
   void drawStatsLayout();
   void invalidateStats() { layoutDrawn_ = false; }
-  void updateStats(const HudTelemetry& telemetry, const HudRoute& route, bool fresh);
-  bool drawMap(const HudLocation& location, const HudRoute& route, bool force);
+  void updateStats(const HudState& state, const HudRoute& route, bool fresh);
+  bool drawMap(const HudState& state, const HudRoute& route, bool force);
   Adafruit_ST7789& tft() { return tft_; }
 
  private:
@@ -50,6 +53,7 @@ class Display {
   uint8_t mapDrawnZoom_ = 0;
   uint16_t mapDrawnFisheye_ = 0;
   uint32_t mapDrawnRouteCrc_ = 0;
+  bool noPositionDrawn_ = false;
 
   int16_t findNearestDownhillBearing(float riderEast, float riderNorth, bool* found);
   // Odcinek niskopoziomowy (writePixel) — tylko wewnątrz jednej transakcji SPI.

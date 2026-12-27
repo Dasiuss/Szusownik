@@ -307,10 +307,11 @@ pozostają niepotwierdzone sprzętowo do wykonania tej procedury.
 
 Szusownik nadaje też podgląd do osobnego odbiornika **HudRekaw** (ESP8266 + ST7789)
 przez **ESP-NOW** na stałym kanale `HUD_LINK_CHANNEL` (1) — bez asocjacji WiFi.
-Pakiety `'S'` (telemetria, 1 s w ruchu) i `'L'` (pozycja + tryb, 5 s na postoju)
+Pakiety `'U'` (pełny stan HUD: telemetria + pozycja, 1 s przy potwierdzonym łączu)
 idą **unicastem** do MAC-a Huda zapisanego w NVS Szusownika; broadcast (`'P'` —
-prośba o parowanie) leci tylko w trybie parowania. Tryb przełącza próg
-`HUD_STATS_ABOVE_KMH` (30 km/h). Radio Szusownika jest **domyślnie wyłączone**
+prośba o parowanie) leci tylko w trybie parowania. Ekran (mapa ↔ statystyki)
+wybiera **lokalnie HudRekaw** tact-switchem (GPIO4/D2), bez udziału Szusownika.
+Radio Szusownika jest **domyślnie wyłączone**
 (oszczędzanie SoC) — Szusownik otwiera je na krótkie okno na czas wysyłki
 zaległych pakietów i gasi po sprzętowym ACK-u unicastu; gdy łącze nie jest
 potwierdzone (brak niedawnego ACK), nadaje nie częściej niż
@@ -345,8 +346,8 @@ Protokół (SSOT `protocol/hud-espnow-v1.json`), odbiornik i wersja firmware
   `SZ_HUD_ROUTE_RESEND_MS` (9 s), do
   `HUD_ROUTE_MAX_CYCLES` cykli — żeby radio nie nadawało non-stop (podmiana trasy
   w trakcie wysyłki przerywa burst i przelicza chunki; patrz `docs/hud-rekaw.md`).
-- Z GNSS liczy **indeks bieżącego odcinka trasy** i dokłada go do pakietów `'S'`
-  (telemetria)/`'L'` (pozycja + tryb)
+- Z GNSS liczy **indeks bieżącego odcinka trasy** i dokłada go do pakietu `'U'`
+  (pełny stan HUD)
   (`segmentIndex`, `HUD_SEGMENT_NONE` bez trasy). Decyzja o odcinku to pełny
   przebieg po punktach trasy (O(`pointCount`), `double sqrt`), więc liczymy ją co
   najwyżej raz na `SZ_ROUTE_UPDATE_MS` (**3 s**), a między przeliczeniami pakiet

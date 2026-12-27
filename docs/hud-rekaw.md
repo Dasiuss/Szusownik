@@ -1,8 +1,8 @@
 # HudRekaw — odbiornik HUD (ESP8266 + ST7789)
 
-Drugie urządzenie obok Szusownika: dostaje przez ESP-NOW pozycję i statystyki,
-rysuje mapę z bieżącą pozycją albo ekran statystyk. Nie zapisuje danych i nie
-pobiera plików — to wyłącznie wyświetlacz.
+Drugie urządzenie obok Szusownika: dostaje przez ESP-NOW pełny stan (pozycję i
+statystyki), a tact-switchem wybiera lokalnie ekran: mapę z bieżącą pozycją albo
+statystyki. Nie zapisuje danych i nie pobiera plików — to wyłącznie wyświetlacz.
 
 > Projekt powstał przez przeniesienie projektu testowego DisplayTest
 > (`hud_receiver`) do tego repo jako rozwiązanie docelowe. DisplayTest zostaje
@@ -14,6 +14,10 @@ pobiera plików — to wyłącznie wyświetlacz.
 > Niepotwierdzone jest m.in. to, czy ESP8266 odbiera niezaszyfrowany unicast bez
 > dodania nadawcy do listy peerów (wg dokumentacji ESP-NOW tak, ale nie
 > zweryfikowano tego na sprzęcie).
+
+> **Status sprzętowy tact-switcha: NIE potwierdzony sprzętowo.** Logika przycisku
+> (GPIO4/D2, debounce) i przełączania ekranu ma testy hostowe; realne wlutowanie
+> i naciśnięcie przycisku na urządzeniu pozostaje testem manualnym.
 
 ## 1. Sprzęt
 
@@ -35,19 +39,25 @@ pobiera plików — to wyłącznie wyświetlacz.
 | DC | 0 |
 | RST | 2 |
 | Podświetlenie (aktywne w stanie niskim) | 5 |
+| Przycisk zmiany ekranu (tact-switch do GND) | 4 (D2) |
 
 Podświetlenie jest włączane w `setup()` (`Display::begin`). Układ pinów jest w
 `firmware/HudRekaw/src/config/config.h`.
+
+Przycisk na GPIO4 (D2) zwierają do GND, wewnętrzny pull-up (`INPUT_PULLUP`),
+aktywny niski; debounce programowy (`BUTTON_DEBOUNCE_MS` = 40 ms). Każde
+naciśnięcie przełącza ekran mapa ↔ statystyki. Po starcie wyświetlane są
+statystyki; wybrany ekran jest tylko w RAM (bez zapisu do flasha).
 
 ## 2. Łączność (ESP-NOW + WiFi)
 
 ESP-NOW nie ma asocjacji — oba radia muszą być na tym samym kanale. Schemat:
 
-- Oba radia pracują na **kanale `HUD_LINK_CHANNEL` (1)**. Pakiety `'S'`
-  (telemetria), `'L'` (pozycja + tryb), `'R'` (chunk trasy) i `'K'`
-  (potwierdzenie trasy) idą **unicastem** do MAC-a Huda zapisanego w NVS
-  Szusownika. **`'P'` (prośba o parowanie) jest jedynym broadcastem** i leci
-  wyłącznie w trybie parowania.
+- Oba radia pracują na **kanale `HUD_LINK_CHANNEL` (1)**. Pakiety `'U'` (pełny
+  stan HUD: telemetria + pozycja), `'R'` (chunk trasy) i `'K'` (potwierdzenie
+  trasy) idą **unicastem** do MAC-a Huda zapisanego w NVS Szusownika.
+  **`'P'` (prośba o parowanie) jest jedynym broadcastem** i leci wyłącznie w
+  trybie parowania.
 - Radio Szusownika jest **domyślnie wyłączone** (oszczędzanie SoC). Szusownik
   otwiera je na krótkie okno tylko na czas wysyłki zaległych pakietów i gasi po
   sprzętowym ACK-u unicastu (albo po marginesie `HUD_TX_ACK_GRACE_MS`).
@@ -76,39 +86,32 @@ Zmiana protokołu: edytuj JSON, uruchom `node scripts/gen-hud-protocol.mjs`
 (albo `npm run gen:hud-protocol` w `web/`). Test
 `web/src/lib/hudProtocol.test.ts` pilnuje, że oba pliki są aktualne.
 
-### Pakiet `'S'` (telemetria) — 14 B, Szusownik -> HudRekaw, unicast
+### Pakiet `'U'` (pełny stan HUD: telemetria + pozycja) — 25 B, Szusownik -> HudRekaw, unicast
 
 | Bajt | Znaczenie |
 | --- | --- |
-| 0 | `S` |
+| 0 | `U` |
 | 1 | sekwencja uint8 |
 | 2..3 | speed uint16 LE [km/h] |
-| 4..5 | navAngle int16 LE [°], −1 = nieznany |
+| 4..5 | heading int16 LE [°], kurs (klamp do `HUD_ANGLE_MIN`..`HUD_ANGLE_MAX`); `-1` = nieznany |
 | 6..7 | average/MAX uint16 LE [km/h] |
 | 8..9 | remaining/REM uint16 LE (na razie stałe 0) |
 | 10..11 | total/TOT uint16 LE |
-| 12 | flagi: bit0 = frame |
+| 12 | flagi: bit0 = `frame`, bit1 = `hasPosition` (jest pozycja) |
 | 13 | segmentIndex uint8: bieżący odcinek trasy, `HUD_SEGMENT_NONE` = brak |
+| 14 | zoom (indeks 0..4) |
+| 15..18 | lat int32 LE (stopnie × 1e7) |
+| 19..22 | lon int32 LE (stopnie × 1e7) |
+| 23..24 | fisheye uint16 LE (klamp 100..500) |
 
 **TOT jest w jednostkach `km × HUD_TOT_SCALE` (×10)**, czyli km z jednym
 miejscem po przecinku (np. `1234` → `123.4 km`). Odbiornik formatuje to przez
 `hudFormatTenthsKm` (`src/core/hud_format`).
 
-### Pakiet `'L'` (pozycja + tryb) — 17 B, Szusownik -> HudRekaw, unicast
-
-| Bajt | Znaczenie |
-| --- | --- |
-| 0 | `L` |
-| 1 | sekwencja uint8 |
-| 2 | mode: 0 = statystyki, 1 = mapa |
-| 3 | zoom (indeks 0..4) |
-| 4..7 | lat int32 LE (stopnie × 1e7) |
-| 8..11 | lon int32 LE (stopnie × 1e7) |
-| 12..13 | heading int16 LE [°] |
-| 14..15 | fisheye uint16 LE (klamp 100..500) |
-| 16 | segmentIndex uint8: bieżący odcinek trasy, `HUD_SEGMENT_NONE` = brak |
-
-Tryb ekranu odbiornik poznaje **wyłącznie z pakietu `'L'`** (pozycja + tryb), z bajtu `mode`.
+`hasPosition = false` przed pierwszym fixem; po pierwszym fixie flaga zostaje
+`true`, a lat/lon/heading niosą ostatnie znane wartości (ekran nie gaśnie przy
+chwilowej utracie fixa). Pakiet **nie niesie trybu ekranu** — HudRekaw wybiera
+ekran lokalnie tact-switchem.
 
 ### Pakiet `'P'` (prośba o parowanie) — 2 B, Szusownik -> broadcast
 
@@ -205,33 +208,35 @@ jeden MAC.
 
 HudRekaw **nie trzyma MAC-a w NVS**: po starcie jest niesparowany i uznaje się za
 sparowanego, gdy dostanie od Szusownika pakiet inny niż `'P'` (prośba o
-parowanie), czyli unicast `'S'` (telemetria), `'L'` (pozycja + tryb) lub `'R'`
-(chunk trasy) — zapamiętując wtedy nadawcę w RAM i **od razu wysyłając `'K'`
-(potwierdzenie trasy)** ze swoim aktualnym stanem trasy. Na `'P'` (prośba o
+parowanie), czyli unicast `'U'` (pełny stan HUD) lub `'R'` (chunk trasy) —
+zapamiętując wtedy nadawcę w RAM i **od razu wysyłając `'K'` (potwierdzenie
+trasy)** ze swoim aktualnym stanem trasy. Na `'P'` (prośba o
 parowanie) odpowiada `'Q'` (odpowiedź na parowanie), gdy jest niesparowany
 **albo** gdy `'P'` (prośba o parowanie) przyszło od jego Szusownika — to pozwala
 sparować ponownie po wyczyszczeniu MAC-a w Szusowniku bez restartu Huda, a obcy
 Szusownik nadal nie przejmie Huda. Reguła jest czystą funkcją
 `hudShouldAnswerPair()` w `src/core/hud_packet`.
 
-## 4. Reguła trybu i częstotliwość wysyłki
+## 4. Tryb ekranu i częstotliwość wysyłki
 
-Szusownik wybiera tryb po własnej prędkości:
+Ekran wybiera **lokalnie HudRekaw** tact-switchem (GPIO4/D2): po starcie
+statystyki, każde naciśnięcie przełącza mapa ↔ statystyki. Wybór żyje tylko w
+RAM (bez zapisu do flasha). Szusownik nie zna i nie wybiera trybu — zawsze
+wysyła jeden pełny stan `'U'` (telemetria + pozycja), a HudRekaw decyduje, co z
+niego rysuje. Nie ma progu prędkości ani osobnych pakietów.
 
-- `speed > HUD_STATS_ABOVE_KMH (30 km/h)` → **statystyki**,
-- `speed <= HUD_STATS_ABOVE_KMH (30 km/h)` (w tym postój) → **mapa**.
+Wysyłka periodyczna:
 
-Wysyłka jest zależna od trybu (żadnych zbędnych pakietów):
+- potwierdzone łącze (niedawny ACK): `'U'` co `HUD_SEND_STATE_MS` (1 s),
+- brak potwierdzonego łącza: nie częściej niż `HUD_SEND_BACKOFF_MS` (3 s),
+- pierwszy fix: natychmiastowe okno (poza rytmem), żeby pozycja trafiła od razu,
+- zmiana trasy: transfer `'R'` ma pierwszeństwo przed oknem `'U'`,
+- transfer BLE: radio wyłączone i okno wstrzymane; po transferze wznowienie od
+  razu (bez czekania na koniec okresu).
 
-| Tryb | Pakiety okresowe |
-| --- | --- |
-| statystyki | `'S'` (telemetria) co `HUD_SEND_TELEMETRY_MS` (1 s) |
-| mapa | `'L'` (pozycja + tryb) co `HUD_SEND_LOCATION_MS` (5 s), tylko gdy jest pozycja |
-
-**Zmiana trybu** wysyła natychmiast jeden `'L'` (pozycja + tryb) z nowym `mode`
-(także przy wejściu w statystyki), bo tylko `'L'` (pozycja + tryb) niesie tryb. W
-mapie pozycją jest ostatnia znana (żeby ekran nie gasł przy chwilowej utracie
-fixa).
+Przed pierwszym fixem `'U'` leci z `hasPosition = false` (na mapie HudRekaw
+pokazuje wtedy `NO POSITION`); po pierwszym fixie flaga zostaje `true` z
+ostatnią znaną pozycją.
 
 ### Okna radia i backoff
 
@@ -242,18 +247,15 @@ gaśnie tylko PHY. Zmierzony koszt przełączenia na realnym ESP32-S3 to ~1,45 m
 radio tylko na czas wysyłki i gasi je po sprzętowym ACK-u unicastu (albo po
 `HUD_TX_ACK_GRACE_MS` jako margines).
 
-- Okres okien zależy od trybu: w statystykach `'S'` (telemetria) co
-  `HUD_SEND_TELEMETRY_MS` (1 s), w mapie `'L'` (pozycja + tryb) co
-  `HUD_SEND_LOCATION_MS` (5 s).
+- Okres okien: `'U'` co `HUD_SEND_STATE_MS` (1 s).
 - Gdy łącze **nie jest potwierdzone** (brak niedawnego ACK), Szusownik nadaje nie
   częściej niż `HUD_SEND_BACKOFF_MS` (3 s).
 - Obecność Huda wykrywamy **wyłącznie po sprzętowym ACK-u ESP-NOW** dla unicastu
   (send callback, `ESP_NOW_SEND_SUCCESS`). Łącze uznajemy za aktualne, gdy ACK
   był w ciągu `HUD_LINK_TIMEOUT_MS` (11 s).
 
-Pola realne: speed, TOT, MAX (max dnia), navAngle (kurs), lat/lon/heading.
-Pola stałe na razie: REM `0`, zoom `HUD_LOCATION_ZOOM` (1), fisheye
-`HUD_FISHEYE` (220).
+Pola realne: speed, TOT, MAX (max dnia), heading (kurs), lat/lon. Pola stałe na
+razie: REM `0`, zoom `HUD_LOCATION_ZOOM` (1), fisheye `HUD_FISHEYE` (220).
 
 ### Zdarzenia z callbacków ESP-NOW (synchronizacja)
 
@@ -316,10 +318,13 @@ użyć wewnątrz wspólnej transakcji. Bez zmiany wyglądu.
 
 Przerysowanie ma **martwą strefę**: odpala się dopiero, gdy rower przesunął się
 o `MAP_REDRAW_MOVE_M` (5 m) względem **ostatnio narysowanej** pozycji albo kurs
-zmienił się o `MAP_REDRAW_BEARING_DEG` (8°, z zawijaniem 0/360). Zmiana trybu,
-zoomu lub fisheye wymusza rysunek niezależnie od progu. Dzięki temu przy postoju
-(i szumie GNSS) ekran nie miga — tryb mapy jest aktywny do `HUD_STATS_ABOVE_KMH`
-(30 km/h).
+zmienił się o `MAP_REDRAW_BEARING_DEG` (8°, z zawijaniem 0/360). Wejście w mapę,
+zmiana zoomu/fisheye lub trasy wymusza rysunek niezależnie od progu. Dzięki temu
+przy postoju (i szumie GNSS) ekran nie miga — ekran mapy jest wybierany lokalnie
+przyciskiem.
+Gdy w stanie `'U'` nie ma jeszcze pozycji (`hasPosition == false`), `drawMap`
+rysuje ekran `NO POSITION` zamiast mapy.
+
 Logika progu jest czysta (`mapShouldRedraw` w `src/core/map_math`) i pokryta
 testami hostowymi (`firmware/test/host/hudrekaw/test_map_math.cpp`).
 
@@ -330,7 +335,7 @@ jawnie podać `--profile wroclaw`.
 Bufor kandydatów labeli (`gLabelCandidates`) jest **statyczny** — nigdy lokalny.
 ESP8266 ma tylko 4 KB stosu zadania `loop()` (`CONT_STACKSIZE`), a tablica
 `MAP_MAX_CANDIDATES` (220 × ~20 B ≈ 4,4 KB) na stosie przepełnia go i resetuje
-urządzenie przy pierwszej ramce `'L'` (pozycja + tryb) (objaw: mapa mignie i wraca ekran statystyk,
+urządzenie przy pierwszej ramce `'U'` (pełny stan HUD) (objaw: mapa mignie i wraca ekran statystyk,
 a podgląd pokazuje `last packet: never`).
 
 ### Tryb nawigacji (trasa na mapie)
@@ -344,11 +349,10 @@ metrach względem origin trasy; odbiornik przesuwa je do układu własnej mapy
 
 Na dole ekranu pojawiają się **bieżący + 2 następne odcinki trasy**
 (`HUD_SEGMENTS_SHOWN`), z bieżącym w kolorze trasy. `segmentIndex` przychodzi z
-pakietów `'S'` (telemetria) i `'L'` (pozycja + tryb) (liczy go Szusownik z GNSS),
-więc lista działa zarówno na
-mapie (≤30 km/h), jak i na ekranie statystyk (>30 km/h). Ekran statystyk przy
-aktywnej trasie rezerwuje dolny pas: wiersz `TOT` przesuwa się wyżej, a nazwy
-odcinków zajmują dolną krawędź. Trasa trzymana jest **tylko w RAM** (brak zapisu
+pakietu `'U'` (pełny stan HUD) (liczy go Szusownik z GNSS), więc lista działa
+zarówno na mapie, jak i na ekranie statystyk — niezależnie od wybranego lokalnie
+ekranu. Ekran statystyk przy aktywnej trasie rezerwuje dolny pas: wiersz `TOT`
+przesuwa się wyżej, a nazwy odcinków zajmują dolną krawędź. Trasa trzymana jest **tylko w RAM** (brak zapisu
 we flashu). Po restarcie odbiornik ma pustą trasę i nie zna jeszcze Szusownika;
 gdy Szusownik przypisze go unicastem, Hud od razu zgłasza pakietem `'K'`
 (potwierdzenie trasy) swój aktualny stan (pusty blob), więc CRC się nie zgadza
@@ -406,9 +410,9 @@ Biblioteki: `Adafruit GFX`, `Adafruit ST7735 and ST7789`, `ESP8266WiFi`,
 ## 7. Struktura modułów
 
 - `src/config/` — piny, kolory, stałe, `hud_protocol.h` (generowany).
-- `src/core/` — czysta logika bez Arduino (dekodowanie pakietów, reguła
-  parowania `hudShouldAnswerPair`, matematyka
-  mapy, format TOT); pokryta testami hostowymi.
+- `src/core/` — czysta logika bez Arduino (dekodowanie pakietu `'U'`, reguła
+  parowania `hudShouldAnswerPair`, logika przycisku `hudToggleScreen`/`HudButton`,
+  matematyka mapy, format TOT); pokryta testami hostowymi.
 - `src/display/` — ST7789: layout statystyk (przyrostowo) i rysowanie mapy.
 - `src/link/` — hybryda WiFi + odbiór ESP-NOW + stan łącza.
 - `src/web/` — serwer HTTP, ArduinoOTA, `/update`.
@@ -419,20 +423,23 @@ Biblioteki: `Adafruit GFX`, `Adafruit ST7735 and ST7789`, `ESP8266WiFi`,
 - Hostowe (Catch2): `firmware/test/host/hudrekaw/test_*.cpp` —
   `powershell -ExecutionPolicy Bypass -File firmware/test/host/run.ps1`
   (buduje też testy Szusownika). Reguła parowania Huda
-  (`hudShouldAnswerPair`) ma test w `test_hud_packet.cpp`.
+  (`hudShouldAnswerPair`) ma test w `test_hud_packet.cpp`, a przełączanie ekranu
+  i debounce przycisku w `test_hud_control.cpp`.
 - Kontrakt protokołu: `web/src/lib/hudProtocol.test.ts` (`npm test` w `web/`).
 - Render, realne ESP-NOW, WiFi i OTA pozostają manualne (`docs/testy.md`).
 
 ## 9. Ograniczenia
 
-- Telemetria `'S'` i pozycja `'L'` to pojedynczy unicast potwierdzony tylko
+- Stan `'U'` (telemetria + pozycja) to pojedynczy unicast potwierdzony tylko
   sprzętowym ACK-iem link-layer (bez retransmisji na poziomie aplikacji) —
   kolejny pakiet i tak nadchodzi w następnym okresie, więc brak ACK nie zatrzymuje
   nadawania (łącze przechodzi tylko w backoff `HUD_SEND_BACKOFF_MS`). Trasa `'R'`
   ma mocniejszą ochronę: chunki z indeksem i CRC całości, a potwierdzeniem
   dostarczenia jest jawny pakiet `'K'` z CRC trzymanego bloba (ponawianie w
   oknach, max `HUD_ROUTE_MAX_CYCLES` cykli; sam CRC32 — obejmuje też CLEAR).
-- Utrata fixa w trybie mapy nie czyści ekranu — rysowana jest ostatnia pozycja.
+- Utrata fixa nie czyści ekranu — rysowana jest ostatnia znana pozycja.
+- Wybrany ekran (mapa/statystyki) nie jest zapamiętywany — po restarcie HudRekaw
+  wraca do statystyk.
 - Przy połączeniu z routerem HudRekaw zmienia kanał i traci łączność z
   Szusownikiem (kanał 1). Docelowo oba urządzenia są poza zasięgiem routera.
 - Nazwa pola `average` nadal odpowiada etykiecie `MAX` (spadek z DisplayTest).

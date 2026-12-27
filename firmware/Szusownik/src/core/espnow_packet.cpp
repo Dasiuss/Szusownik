@@ -7,7 +7,7 @@
 
 namespace {
 
-int16_t clampAngle(int16_t value) {
+int16_t clampHeading(int16_t value) {
   if (value < HUD_ANGLE_MIN) return static_cast<int16_t>(HUD_ANGLE_MIN);
   if (value > HUD_ANGLE_MAX) return static_cast<int16_t>(HUD_ANGLE_MAX);
   return value;
@@ -39,32 +39,51 @@ void putU32(uint8_t* out, uint32_t value) {
 
 }  // namespace
 
-size_t encodeHudTelemetry(uint8_t* out, size_t outLen, uint8_t seq, const HudTelemetry& t) {
-  if (out == nullptr || outLen < HUD_PKT_TELEMETRY_SIZE) return 0;
-  out[0] = static_cast<uint8_t>(HUD_PKT_TELEMETRY);
+size_t encodeHudState(uint8_t* out, size_t outLen, uint8_t seq, const HudState& s) {
+  if (out == nullptr || outLen < HUD_PKT_STATE_SIZE) return 0;
+  out[0] = static_cast<uint8_t>(HUD_PKT_STATE);
   out[1] = seq;
-  putU16(out + 2, t.speedKmh);
-  putI16(out + 4, clampAngle(t.navAngle));
-  putU16(out + 6, t.averageKmh);
-  putU16(out + 8, t.remaining);
-  putU16(out + 10, t.totalTenthsKm);
-  out[12] = t.frame ? 0x01 : 0x00;
-  out[13] = t.segmentIndex;
-  return HUD_PKT_TELEMETRY_SIZE;
+  putU16(out + 2, s.speedKmh);
+  putI16(out + 4, clampHeading(s.heading));
+  putU16(out + 6, s.averageKmh);
+  putU16(out + 8, s.remaining);
+  putU16(out + 10, s.totalTenthsKm);
+  out[12] = static_cast<uint8_t>((s.frame ? 0x01 : 0x00) | (s.hasPosition ? 0x02 : 0x00));
+  out[13] = s.segmentIndex;
+  out[14] = s.zoom;
+  putI32(out + 15, s.latE7);
+  putI32(out + 19, s.lonE7);
+  putU16(out + 23, s.fisheye);
+  return HUD_PKT_STATE_SIZE;
 }
 
-size_t encodeHudLocation(uint8_t* out, size_t outLen, uint8_t seq, const HudLocation& loc) {
-  if (out == nullptr || outLen < HUD_PKT_LOCATION_SIZE) return 0;
-  out[0] = static_cast<uint8_t>(HUD_PKT_LOCATION);
-  out[1] = seq;
-  out[2] = loc.mode;
-  out[3] = loc.zoom;
-  putI32(out + 4, loc.latE7);
-  putI32(out + 8, loc.lonE7);
-  putI16(out + 12, loc.heading);
-  putU16(out + 14, loc.fisheye);
-  out[16] = loc.segmentIndex;
-  return HUD_PKT_LOCATION_SIZE;
+bool hudUpdateFix(HudFixState& fix, bool validFix, int32_t latE7, int32_t lonE7, int16_t heading) {
+  if (!validFix) return false;
+  const bool first = !fix.haveFix;
+  fix.haveFix = true;
+  fix.latE7 = latE7;
+  fix.lonE7 = lonE7;
+  fix.heading = heading;
+  return first;
+}
+
+HudState hudBuildState(const HudFixState& fix, float speedKmh, uint16_t maxDayKmh, float totalKm,
+                       uint8_t segmentIndex, int16_t headingIfNoFix) {
+  HudState s;
+  const float speed = speedKmh > 0.0f ? speedKmh : 0.0f;
+  s.speedKmh = static_cast<uint16_t>(lroundf(speed));
+  s.heading = fix.haveFix ? fix.heading : headingIfNoFix;
+  s.averageKmh = maxDayKmh;
+  s.remaining = 0;  // REM — na razie stałe
+  s.totalTenthsKm = hudTenthsKm(totalKm);
+  s.frame = true;
+  s.hasPosition = fix.haveFix;
+  s.segmentIndex = segmentIndex;
+  s.zoom = HUD_LOCATION_ZOOM;
+  s.latE7 = fix.latE7;
+  s.lonE7 = fix.lonE7;
+  s.fisheye = HUD_FISHEYE;
+  return s;
 }
 
 size_t encodeHudPairRequest(uint8_t* out, size_t outLen, uint8_t seq) {
@@ -115,11 +134,6 @@ uint16_t hudTenthsKm(float km) {
   return static_cast<uint16_t>(lroundf(scaled));
 }
 
-uint8_t hudModeForSpeed(float kmh) {
-  return kmh > HUD_STATS_ABOVE_KMH ? static_cast<uint8_t>(HUD_MODE_STATS)
-                                   : static_cast<uint8_t>(HUD_MODE_MAP);
-}
-
 uint8_t hudRouteChunkCount(uint16_t len) {
   if (len == 0) return 0;
   return static_cast<uint8_t>((static_cast<uint32_t>(len) + HUD_ROUTE_CHUNK_BYTES - 1) /
@@ -138,7 +152,6 @@ bool hudConfirmFromPeer(const uint8_t* mac, const uint8_t* peerMac, bool peerVal
   return memcmp(mac, peerMac, 6) == 0;
 }
 
-unsigned long hudWindowPeriodMs(bool peerLinked, uint8_t mode) {
-  if (!peerLinked) return HUD_SEND_BACKOFF_MS;
-  return mode == HUD_MODE_MAP ? HUD_SEND_LOCATION_MS : HUD_SEND_TELEMETRY_MS;
+unsigned long hudWindowPeriodMs(bool peerLinked) {
+  return peerLinked ? HUD_SEND_STATE_MS : HUD_SEND_BACKOFF_MS;
 }

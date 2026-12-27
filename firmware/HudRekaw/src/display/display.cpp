@@ -14,7 +14,7 @@ namespace {
 
 // Bufor kandydatów labeli MUSI być statyczny. ESP8266 ma 4 KB stosu zadania
 // loop(); tablica ~220 x 20 B (~4,4 KB) na stosie przepełnia go i resetuje
-// urządzenie przy pierwszej ramce `L`. Tak samo trzymał ją odbiornik DisplayTest.
+// urządzenie przy pierwszej ramce `U` (pełny stan HUD). Tak samo trzymał ją odbiornik DisplayTest.
 MapLabelBox gLabelCandidates[MAP_MAX_CANDIDATES];
 
 void copyLabelText(char* buffer, uint8_t bufferSize, uint16_t offset, uint8_t length) {
@@ -265,20 +265,39 @@ void Display::drawRiderDot() {
   tft_.drawCircle(MAP_RIDER_X, MAP_RIDER_Y, 6, COLOR_WHITE);
 }
 
-bool Display::drawMap(const HudLocation& location, const HudRoute& route, bool force) {
+bool Display::drawMap(const HudState& state, const HudRoute& route, bool force) {
+  if (!state.hasPosition) {
+    if (!force && noPositionDrawn_) return false;
+    noPositionDrawn_ = true;
+    mapDrawn_ = false;
+    tft_.fillScreen(COLOR_BG);
+    tft_.setFont(&FreeSansBold12pt7b);
+    tft_.setTextColor(COLOR_GRAY);
+    const char* text = "NO POSITION";
+    int16_t boundX = 0;
+    int16_t boundY = 0;
+    uint16_t boundW = 0;
+    uint16_t boundH = 0;
+    tft_.getTextBounds(text, 0, 0, &boundX, &boundY, &boundW, &boundH);
+    tft_.setCursor(static_cast<int16_t>((TFT_WIDTH - static_cast<int16_t>(boundW)) / 2 - boundX),
+                   static_cast<int16_t>((TFT_HEIGHT - static_cast<int16_t>(boundH)) / 2 - boundY));
+    tft_.print(text);
+    return true;
+  }
+  noPositionDrawn_ = false;
   if (metersPerDegLon_ == 0.0f) {
     metersPerDegLon_ =
         111320.0f * cosf((static_cast<float>(MAP_ORIGIN_LAT_E7) / 1e7f) * PI / 180.0f);
   }
-  uint8_t zoom = location.zoom;
+  uint8_t zoom = state.zoom;
   if (zoom >= MAP_VIEW_COUNT) zoom = MAP_VIEW_COUNT - 1;
   const float fisheyeK = static_cast<float>(MAP_VIEW_METERS[zoom]);
-  const uint16_t fisheyeRadius = location.fisheye;
+  const uint16_t fisheyeRadius = state.fisheye;
 
-  const float riderEast = (static_cast<float>(location.lonE7) / 1e7f -
+  const float riderEast = (static_cast<float>(state.lonE7) / 1e7f -
                            static_cast<float>(MAP_ORIGIN_LON_E7) / 1e7f) *
                           metersPerDegLon_;
-  const float riderNorth = (static_cast<float>(location.latE7) / 1e7f -
+  const float riderNorth = (static_cast<float>(state.latE7) / 1e7f -
                             static_cast<float>(MAP_ORIGIN_LAT_E7) / 1e7f) *
                            MAP_METERS_PER_DEG_LAT;
 
@@ -330,8 +349,8 @@ bool Display::drawMap(const HudLocation& location, const HudRoute& route, bool f
   drawMapLabels(riderEast, riderNorth, cosBearing, sinBearing, fisheyeK, fisheyeRadius);
   drawRoute(route, riderEast, riderNorth, cosBearing, sinBearing, fisheyeK, fisheyeRadius);
   drawRiderDot();
-  if (route.valid && route.pointCount > 0 && location.segmentIndex != HUD_SEGMENT_NONE) {
-    drawRouteSteps(route, location.segmentIndex, 204, 12);
+  if (route.valid && route.pointCount > 0 && state.segmentIndex != HUD_SEGMENT_NONE) {
+    drawRouteSteps(route, state.segmentIndex, 204, 12);
   }
   return true;
 }
@@ -415,7 +434,7 @@ void Display::drawLinkDot(bool fresh) {
   tft_.fillCircle(18, 16, 5, fresh ? COLOR_GREEN : COLOR_RED);
 }
 
-void Display::updateStats(const HudTelemetry& telemetry, const HudRoute& route, bool fresh) {
+void Display::updateStats(const HudState& state, const HudRoute& route, bool fresh) {
   const uint16_t valueColor = fresh ? COLOR_WHITE : COLOR_GRAY;
   const bool routeActive = route.valid && route.pointCount > 0;
 
@@ -429,24 +448,24 @@ void Display::updateStats(const HudTelemetry& telemetry, const HudRoute& route, 
     lastSegmentIndex_ = -1;
   }
 
-  if (telemetry.speed != lastSpeed_ || fresh != lastFresh_) {
-    lastSpeed_ = telemetry.speed;
+  if (state.speed != lastSpeed_ || fresh != lastFresh_) {
+    lastSpeed_ = state.speed;
     drawSpeedValue(valueColor);
   }
-  if (telemetry.remaining != lastRemaining_ || fresh != lastFresh_) {
-    lastRemaining_ = telemetry.remaining;
-    drawRowValue(telemetry.remaining, 150, valueColor);
+  if (state.remaining != lastRemaining_ || fresh != lastFresh_) {
+    lastRemaining_ = state.remaining;
+    drawRowValue(state.remaining, 150, valueColor);
   }
-  if (telemetry.average != lastAverage_ || fresh != lastFresh_) {
-    lastAverage_ = telemetry.average;
-    drawRowValue(telemetry.average, 188, valueColor);
+  if (state.average != lastAverage_ || fresh != lastFresh_) {
+    lastAverage_ = state.average;
+    drawRowValue(state.average, 188, valueColor);
   }
-  if (telemetry.totalTenthsKm != lastTotal_ || fresh != lastFresh_) {
-    lastTotal_ = telemetry.totalTenthsKm;
-    drawTotalValue(telemetry.totalTenthsKm, 226, valueColor);
+  if (state.totalTenthsKm != lastTotal_ || fresh != lastFresh_) {
+    lastTotal_ = state.totalTenthsKm;
+    drawTotalValue(state.totalTenthsKm, 226, valueColor);
   }
-  if (telemetry.navAngle != lastAngle_ || fresh != lastFresh_) {
-    lastAngle_ = telemetry.navAngle;
+  if (state.heading != lastAngle_ || fresh != lastFresh_) {
+    lastAngle_ = state.heading;
     drawNavArrow(fresh);
   }
   if (fresh != lastFresh_) {
@@ -454,7 +473,7 @@ void Display::updateStats(const HudTelemetry& telemetry, const HudRoute& route, 
     lastFresh_ = fresh;
   }
 
-  const int16_t segment = routeActive ? static_cast<int16_t>(telemetry.segmentIndex) : HUD_SEGMENT_NONE;
+  const int16_t segment = routeActive ? static_cast<int16_t>(state.segmentIndex) : HUD_SEGMENT_NONE;
   if (routeActive && segment != HUD_SEGMENT_NONE) {
     if (segment != lastSegmentIndex_) drawRouteSteps(route, static_cast<uint8_t>(segment), statTotBaseline_ + 20, 12);
   } else if (!routeActive && lastRouteActive_) {
