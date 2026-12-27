@@ -20,6 +20,12 @@ pobiera plików — to wyłącznie wyświetlacz.
 - Moduł: **ESP-12F / NodeMCU ESP8266**, flash **4 MB**.
 - Ekran: **ST7789 1,54" 240×240** po sprzętowym SPI.
 - Wyświetlacz GeekMagic SmallTV / SmallTV-Ultra.
+- Orientacja: `TFT_ROTATION` w `src/config/config.h` (domyślnie **3** = obraz
+  obrócony o 90° w lewo). Ekran jest kwadratowy, więc obrót nie zmienia layoutu
+  ani mapy — kompensuje montaż urządzenia obróconego w prawo (port na boku).
+  Sztukę zamontowaną odwrotnie (przy 3 obraz jest do góry nogami) buduje się z
+  nadpisaniem:
+  `--build-property "compiler.cpp.extra_flags=-DTFT_ROTATION=1"`.
 
 | Sygnał | GPIO |
 | --- | --- |

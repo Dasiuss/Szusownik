@@ -33,7 +33,7 @@ bool Display::begin() {
   digitalWrite(TFT_BL_PIN, LOW);  // podświetlenie aktywne w stanie niskim
   tft_.setSPISpeed(TFT_SPI_HZ);
   tft_.init(TFT_WIDTH, TFT_HEIGHT, SPI_MODE3);
-  tft_.setRotation(0);
+  tft_.setRotation(TFT_ROTATION);
   tft_.invertDisplay(true);
   tft_.fillScreen(COLOR_BG);
   return true;

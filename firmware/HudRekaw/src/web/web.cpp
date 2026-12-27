@@ -49,6 +49,7 @@ void Web::handleRoot() {
   html += F("<title>HudRekaw</title></head><body style='font-family:sans-serif'>");
   html += F("<h2>HudRekaw</h2>");
   html += "<p>Version: " + String(HUDREKAW_VERSION) + "</p>";
+  html += "<p>Rotation: " + String(TFT_ROTATION) + "</p>";
   if (link_ != nullptr) {
     html += "<p>WiFi: " +
             (link_->wifiConnected() ? WiFi.SSID() : String("disconnected")) +

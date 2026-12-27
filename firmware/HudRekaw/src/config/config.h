@@ -19,6 +19,14 @@ static const int8_t TFT_BL_PIN = 5;
 static const uint32_t TFT_SPI_HZ = 40000000;
 static const int16_t TFT_WIDTH = 240;
 static const int16_t TFT_HEIGHT = 240;
+// Orientacja ekranu (0..3). HUD jest kwadratowy, więc obrót nie zmienia
+// layoutu ani mapy — zmienia tylko kierunek skanowania panelu (MADCTL).
+// 1 = obraz obrócony w prawo (CW), 3 = w lewo (CCW). Domyślnie 3 (montaż
+// urządzenia obróconego w prawo); per sztuka można nadpisać przy kompilacji:
+//   --build-property "compiler.cpp.extra_flags=-DTFT_ROTATION=1"
+#ifndef TFT_ROTATION
+#define TFT_ROTATION 3
+#endif
 
 // Paleta RGB565.
 static const uint16_t COLOR_BG = 0x0000;
