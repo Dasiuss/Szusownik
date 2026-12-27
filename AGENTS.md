@@ -41,6 +41,9 @@ najnowszej wersji firmware i PWA. Dlatego:
   przepływ pracy przez MCP.
 - `docs/jakosc-danych.md` - przepływ pól jakości GNSS, algorytm potwierdzania
   rekordów, miejsca implementacji i aktualny status weryfikacji.
+- `test data/INDEKS.md` - indeks nagrań terenowych z urządzeń (foldery
+  `Nagrania Szusownik Blue` i `Nagrania Szusownik Red`); generowany przez
+  `scripts/gen-test-data-index.mjs`.
 
 ## Zasady pracy
 

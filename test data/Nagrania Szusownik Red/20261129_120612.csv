@@ -1,0 +1,2 @@
+timestamp,lat,lon,speed,altitude_gps,heading,altitude_baro,gnss_fix_valid,gnss_fix_age_ms,gnss_satellites,gnss_satellites_age_ms,gnss_hdop,gnss_hdop_age_ms
+2026-11-29T12:06:12.000Z,46.949955,10.937398,14.1,2700.5,202,2631.1,1,123,11,1994,1.20,1994
