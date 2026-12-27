@@ -7,13 +7,13 @@ const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const MAP_VIEW = readFileSync(path.join(WEB_ROOT, "src/routes/MapView.tsx"), "utf8");
 
 describe("domyślny widok mapy Ischgl", () => {
-  it("startuje z zoomem 2 poziomy bliżej niż wcześniej (desktop 15 / telefon 14)", () => {
-    expect(MAP_VIEW).toMatch(/matchMedia\("\(max-width: 768px\)"\)\.matches \? 14 : 15/);
+  it("startuje z zoomem 1 poziom bliżej niż wcześniej (desktop 14 / telefon 13)", () => {
+    expect(MAP_VIEW).toMatch(/matchMedia\("\(max-width: 768px\)"\)\.matches \? 13 : 14/);
   });
 
-  it("po dopasowaniu tras przybliża widok o 2 poziomy", () => {
+  it("po dopasowaniu tras przybliża widok o 1 poziom", () => {
     expect(MAP_VIEW).toMatch(
-      /map\.fitBounds\(bounds, \{ padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 \}\);\s*map\.setZoom\(map\.getZoom\(\) \+ 2, \{ duration: 0 \}\);/,
+      /map\.fitBounds\(bounds, \{ padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 \}\);\s*map\.setZoom\(map\.getZoom\(\) \+ 1, \{ duration: 0 \}\);/,
     );
   });
 });

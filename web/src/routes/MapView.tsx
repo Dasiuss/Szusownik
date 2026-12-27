@@ -574,7 +574,7 @@ function MapViewContent() {
       container: mapContainer.current,
       style: buildMapStyle({ basemap: basemapReady }),
       center: ISCHGL_CENTER,
-      zoom: window.matchMedia("(max-width: 768px)").matches ? 14 : 15,
+      zoom: window.matchMedia("(max-width: 768px)").matches ? 13 : 14,
       pitch: 40,
       // Południe u góry: parkingi w wiosce są na dole, stoki i wyciągi nad nimi.
       bearing: 180,
@@ -733,7 +733,7 @@ function MapViewContent() {
     hasFittedSlopes.current = true;
     const bounds = coordinates.reduce((result, coordinate) => result.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
     map.fitBounds(bounds, { padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 });
-    map.setZoom(map.getZoom() + 2, { duration: 0 });
+    map.setZoom(map.getZoom() + 1, { duration: 0 });
   }, [mapData, mapReady]);
 
   useEffect(() => {
