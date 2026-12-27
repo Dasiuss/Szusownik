@@ -1,7 +1,7 @@
 import type { RasterDEMSourceSpecification, StyleSpecification } from "maplibre-gl";
 import { layers as basemapLayers, namedFlavor } from "@protomaps/basemaps";
 
-import { SOLDEN_BOUNDS } from "./mapData.ts";
+import { ISCHGL_BOUNDS } from "./mapData.ts";
 import { CONTOUR_MINOR_M, type ContourProfile } from "./contourLevels.ts";
 import {
   CONTOUR_SOURCE_LAYER,
@@ -35,7 +35,7 @@ const HILLSHADE_PAINT = {
 } as const;
 
 export interface MapStyleOptions {
-  /** Wektorowy podkład z `solden.pmtiles`. */
+  /** Wektorowy podkład z `ischgl.pmtiles`. */
   basemap: boolean;
   /** Cieniowanie terenu z DEM. */
   hillshade: boolean;
@@ -84,7 +84,7 @@ export function buildMapStyle(options: Partial<MapStyleOptions> = {}): StyleSpec
     tileSize: 256,
     maxzoom: DEM_MAX_ZOOM,
     encoding: "terrarium",
-    bounds: SOLDEN_BOUNDS,
+    bounds: ISCHGL_BOUNDS,
   };
   if (terrain || hillshade) sources.dem = { ...demSourceSpec, attribution: DEM_ATTRIBUTION };
   // Osobne źródło dla cieniowania — MapLibre ostrzega, że wspólne z terenem
@@ -95,7 +95,7 @@ export function buildMapStyle(options: Partial<MapStyleOptions> = {}): StyleSpec
   if (contourUrl) {
     // `bounds` ogranicza żądania do kafelków przecinających obszar; reszta
     // i tak wraca pusta z protokołu (bez generowania i bez błędów DEM).
-    sources.contours = { type: "vector", tiles: [contourUrl], maxzoom: 15, bounds: SOLDEN_BOUNDS };
+    sources.contours = { type: "vector", tiles: [contourUrl], maxzoom: 15, bounds: ISCHGL_BOUNDS };
   }
 
   const hillshadeLayer = {

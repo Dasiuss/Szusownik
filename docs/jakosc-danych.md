@@ -282,7 +282,7 @@ odczytu.
   `null`, a wiek/tempo liczymy z zapisanych timestampów bez przebudowy formatu.
   Nagłówek v1 nie jest już obsługiwany — firmware zawsze zapisuje v2.
 - Fixture demo PWA (`public/fixtures/ride.csv`) jest **generowany**
-  (`scripts/gen-demo-ride.mjs`) na prawdziwej geometrii Sölden — patrz
+  (`scripts/gen-demo-ride.mjs`) na prawdziwej geometrii Ischgl/Samnaun — patrz
   `docs/wymagania-PWA.md` §8. **Realne nagranie v2 z karty SD** (używane przez
   testy jednostkowe, nie przez demo) to `test data/20260926_181420.csv`. Przy
   seedowaniu PWA jedynie przesuwa timestampy do bieżącego czasu i zapisuje plik

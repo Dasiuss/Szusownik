@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { overpassElements } from "../../test/skiArea.ts";
-import { loadSkiData, normalizeSkiData } from "./mapData.ts";
+import { DEFAULT_NAVIGATION_START, ISCHGL_BOUNDS, PARKINGS, loadSkiData, normalizeSkiData } from "./mapData.ts";
 
 const data = normalizeSkiData(overpassElements());
 
@@ -35,6 +35,22 @@ describe("normalizeSkiData", () => {
     );
     const ids = duplicated.pistes.features.map((feature) => feature.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("parkingi przy dolnych stacjach", () => {
+  it("ma sześć parkingów w obszarze mapy i domyślny start z P1", () => {
+    expect(PARKINGS).toHaveLength(6);
+    expect(new Set(PARKINGS.map((parking) => parking.id)).size).toBe(6);
+    expect(PARKINGS[0].name).toBe("Silvrettaparkplatz West P1");
+    expect(DEFAULT_NAVIGATION_START).toEqual(PARKINGS[0].coordinates);
+    for (const parking of PARKINGS) {
+      const [lon, lat] = parking.coordinates;
+      expect(lon).toBeGreaterThanOrEqual(ISCHGL_BOUNDS[0]);
+      expect(lon).toBeLessThanOrEqual(ISCHGL_BOUNDS[2]);
+      expect(lat).toBeGreaterThanOrEqual(ISCHGL_BOUNDS[1]);
+      expect(lat).toBeLessThanOrEqual(ISCHGL_BOUNDS[3]);
+    }
   });
 });
 

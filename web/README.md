@@ -5,7 +5,7 @@ Aplikacja web (PWA) do prezentacji i analizy przejazdów.
 - Stack: React 19 + TypeScript + Vite 6 (+ vite-plugin-pwa, Recharts, MapLibre GL,
   Dexie, papaparse, react-router-dom, Tailwind v4).
 - Dane demo: **generowany** ślad narciarski (`public/fixtures/ride.csv` z
-  `scripts/gen-demo-ride.mjs`) na prawdziwych trasach Sölden; transfer BLE z
+  `scripts/gen-demo-ride.mjs`) na prawdziwych trasach Ischgl/Samnaun; transfer BLE z
   urządzenia należy do MVP i zapisuje dane lokalnie. Supabase obsługuje obecnie
   opcjonalne logowanie i best-effort udostępnianie pozycji na mapie; Strava
   pozostaje w roadmapie. Realne nagranie do testów: `test data/20260926_181420.csv`.

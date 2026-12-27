@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { SOLDEN_BOUNDS } from "./mapData.ts";
+import { ISCHGL_BOUNDS } from "./mapData.ts";
 
 const WEB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const DEM = path.join(WEB_ROOT, "public", "dem");
@@ -29,7 +29,7 @@ const hasTile = (z: number, x: number, y: number): boolean =>
 
 describe("DEM dla poziomic", () => {
   it("każdy kafelek obszaru z10+ ma komplet 8 sąsiadów", () => {
-    const [west, south, east, north] = SOLDEN_BOUNDS;
+    const [west, south, east, north] = ISCHGL_BOUNDS;
     const missing: string[] = [];
     for (let z = MIN_CONTOUR_ZOOM; z <= MAX_CONTOUR_ZOOM; z += 1) {
       const max = 2 ** z - 1;

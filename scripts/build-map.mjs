@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Builds firmware/HudRekaw/src/map/map_data.h from OpenStreetMap data (Overpass).
 //
-// The receiver keeps the whole map (Sölden or Wrocław) in flash, so this only
-// has to run when the source data should be refreshed:
+// The receiver keeps the whole map (Ischgl/Samnaun or Wrocław) in flash, so
+// this only has to run when the source data should be refreshed:
 //
-//   node scripts/build-map.mjs                 (default profile: solden)
+//   node scripts/build-map.mjs                 (default profile: ischgl)
 //   node scripts/build-map.mjs --profile wroclaw
 //   node scripts/build-map.mjs --refresh       (re-fetch from Overpass)
 //
 // It filters piste lines (no areas) and real ski lifts, simplifies geometry,
 // computes the downhill bearing of every piste and validates that bearing
 // against the Open-Meteo elevation API. Anything whose way direction looks
-// reversed is listed in scripts/data/map-report.txt and is NOT flipped
+// reversed is listed in scripts/data/map-report-<profile>.txt and is NOT flipped
 // automatically.
 
 import fs from 'node:fs';
@@ -31,12 +31,12 @@ const USER_AGENT = 'Szusownik-map-builder/1.0 (https://github.com/Dasiuss/GpsSpe
 const CACHE_DIR = path.join(ROOT, 'scripts', 'data');
 const REFRESH = process.argv.includes('--refresh');
 
-// Select the source data with `--profile solden` (default) or `--profile wroclaw`.
+// Select the source data with `--profile ischgl` (default) or `--profile wroclaw`.
 // The receiver always reads firmware/HudRekaw/src/map/map_data.h, so the active
 // profile is whichever one ran last.
 const PROFILE_NAME = (() => {
   const index = process.argv.indexOf('--profile');
-  return index !== -1 && process.argv[index + 1] ? process.argv[index + 1] : 'solden';
+  return index !== -1 && process.argv[index + 1] ? process.argv[index + 1] : 'ischgl';
 })();
 
 // Drivable road classes (no footways/paths). Keep in sync with ROAD_DIFFICULTY.
@@ -57,15 +57,15 @@ const ROAD_DIFFICULTY = {
 };
 
 const PROFILES = {
-  solden: {
-    label: 'Sölden, Austria',
+  ischgl: {
+    label: 'Ischgl / Samnaun (Silvretta Arena)',
     mode: 'ski',
-    bbox: { south: 46.886957, west: 10.905, north: 46.999242, east: 11.028039 },
+    bbox: { south: 46.92, west: 10.235, north: 47.016, east: 10.408 },
     zoom: 14,
     tiles: 1,
-    reportFile: 'map-report.txt',
+    reportFile: 'map-report-ischgl.txt',
     overpassCacheFile: 'overpass-pwa.json',
-    elevationCacheFile: 'elevation-solden.json',
+    elevationCacheFile: 'elevation-ischgl.json',
   },
   wroclaw: {
     label: 'Wrocław Wojszyce',

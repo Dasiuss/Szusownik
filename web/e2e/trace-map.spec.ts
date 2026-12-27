@@ -11,8 +11,8 @@ function track(startT: string): Array<Record<string, unknown>> {
   const base = Date.parse(startT);
   return Array.from({ length: 20 }, (_, index) => ({
     t: new Date(base + index * 1000).toISOString(),
-    lat: 46.97 + index * 0.0004,
-    lon: 10.98 + index * 0.0006,
+    lat: 47.0 + index * 0.0004,
+    lon: 10.3 + index * 0.0006,
     speed: 20 + index * 3,
     altGps: 2500 - index * 8,
     hdg: 135,

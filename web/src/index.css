@@ -317,10 +317,10 @@ h3 { color: #17363b; font-size: min(0.9375rem, 24px); font-weight: 800; }
 .maplibregl-ctrl-bottom-left { bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; }
 .maplibregl-ctrl-group { overflow: hidden; border: 1px solid #dbe9e6; border-radius: 13px; box-shadow: 0 8px 20px #2b646320; }
 .maplibregl-ctrl-group button { width: 34px; height: 34px; }
-.home-marker { width: 32px; height: 42px; cursor: pointer; filter: drop-shadow(0 1px 2px #0f172a73); }
-.home-marker svg { display: block; width: 32px; height: 42px; overflow: visible; }
-.home-marker-pin { fill: #0b3d66; stroke: #fff; stroke-width: 2; }
-.home-marker-house { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.parking-marker { width: 32px; height: 42px; cursor: pointer; filter: drop-shadow(0 1px 2px #0f172a73); }
+.parking-marker svg { display: block; width: 32px; height: 42px; overflow: visible; }
+.parking-marker-pin { fill: #0b3d66; stroke: #fff; stroke-width: 2; }
+.parking-marker-letter { fill: #fff; font-family: "Noto Sans", sans-serif; font-size: min(0.875rem, 22px); font-weight: 800; }
 .map-feature-kicker { display: block; color: #7c9697; font-size: min(0.5625rem, 22px); font-weight: 800; letter-spacing: .12em; line-height: 1.2; text-transform: uppercase; }
 .map-actions { position: absolute; z-index: 31; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; }
 .map-coverage-counter { padding: 8px 11px; border: 1px solid #dbe9e6; border-radius: 12px; color: #2f6f5e; background: #fffffff0; box-shadow: 0 8px 20px #2b64631c; font-size: min(0.6875rem, 22px); font-weight: 700; white-space: nowrap; }

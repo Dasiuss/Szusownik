@@ -1,11 +1,11 @@
 // Buduje lokalne zasoby mapy offline dla PWA w `web/public/`:
-//  - DEM (AWS Terrain Tiles, terrarium) dla bboxu Sölden,
+//  - DEM (AWS Terrain Tiles, terrarium) dla bboxu Ischgl/Samnaun,
 //  - glify Noto Sans i sprite'y z `protomaps/basemaps-assets`,
 //  - snapshot OSM tras i wyciągów przefiltrowany do bboxu.
 //
-// Kafelki podkładu (`web/public/solden.pmtiles`) buduje osobno CLI Protomaps:
+// Kafelki podkładu (`web/public/ischgl.pmtiles`) buduje osobno CLI Protomaps:
 //   pmtiles extract https://build.protomaps.com/RRRRMMDD.pmtiles \
-//     web/public/solden.pmtiles --bbox=<BBOX>
+//     web/public/ischgl.pmtiles --bbox=<BBOX>
 //
 // Użycie: node scripts/build-map-assets.mjs
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -13,8 +13,8 @@ import { constants } from "node:fs";
 import { deflateSync } from "node:zlib";
 import path from "node:path";
 
-// SOLDEN_BOUNDS: west, south, east, north (musi zgadzać się z web/src/lib/mapData.ts).
-const BBOX = [10.905, 46.886957, 11.028039, 46.999242];
+// ISCHGL_BOUNDS: west, south, east, north (musi zgadzać się z web/src/lib/mapData.ts).
+const BBOX = [10.235, 46.92, 10.408, 47.016];
 const DEM_MIN_ZOOM = 0;
 const DEM_MAX_ZOOM = 13;
 const DEM_BASE = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
@@ -210,7 +210,7 @@ async function fetchFontsAndSprites() {
 
 // Elementy bez geometrii (relacje) zostawiamy — służą do rozwiązania nazwy
 // ośrodka. Trasy i wyciągi zostawiamy, jeśli choć jeden punkt wpada w bbox.
-// Źródło to osobny wycinek OSM dla PWA (`--refresh` pobiera go z Overpassa).
+// Źródło to wspólny wycinek OSM dla PWA i HudRekawa (`--refresh` pobiera go z Overpassa).
 const OSM_SOURCE = path.resolve("scripts/data/overpass-pwa.json");
 const OSM_MARGIN_DEG = 0.03;
 const OVERPASS_ENDPOINTS = [
@@ -256,7 +256,7 @@ async function refreshOsmSource() {
 }
 
 async function buildSkiSnapshot() {
-  const target = path.join(PUBLIC, "overpass-solden.json");
+  const target = path.join(PUBLIC, "overpass-ischgl.json");
   const raw = process.argv.includes("--refresh")
     ? await refreshOsmSource()
     : JSON.parse(await readFile(OSM_SOURCE, "utf8"));

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Boot PWA z danymi demo (seed z public/fixtures/ride.csv) i przejście po
-// wszystkich zakładkach. Mapa ma osobny test (potrzebuje mocka Overpass).
+// wszystkich zakładkach. Mapa renderuje się na lokalnym snapshocie OSM.
 // Router jest hash-owy, więc ścieżki idą po "#/...".
 
 function bottomNav(page: Page) {
@@ -31,12 +31,26 @@ test("boot z danymi demo i nawigacja po zakładkach", async ({ page }) => {
 
 test("mapa renderuje się na lokalnym snapshocie tras", async ({ page }) => {
   await page.goto("./#/mapa");
-  await expect(page.locator('[aria-label="Mapa tras narciarskich Sölden"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[aria-label="Mapa tras narciarskich Ischgl"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator(".parking-marker")).toHaveCount(6);
+});
+
+test("parking: karta parkingu prowadzi do wybranego parkingu", async ({ page }) => {
+  await page.goto("./#/mapa");
+  await expect(page.locator('[aria-label="Mapa tras narciarskich Ischgl"]')).toBeVisible({ timeout: 30_000 });
+  // Ostatni dodany marker jest na wierzchu stosu przy domyślnym oddaleniu.
+  const marker = page.getByRole("img", { name: "Parking Florian-Garage" });
+  await marker.click();
+  const card = page.locator(".map-feature-card");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("Florian-Garage");
+  await card.getByRole("button", { name: "Nawiguj do parkingu" }).click();
+  await expect(page.locator(".map-route-result")).toBeVisible({ timeout: 30_000 });
 });
 
 test("nawigacja z karty trasy zamyka kartę i panel wyszukiwania", async ({ page }) => {
   await page.goto("./#/mapa");
-  await expect(page.locator('[aria-label="Mapa tras narciarskich Sölden"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[aria-label="Mapa tras narciarskich Ischgl"]')).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Szukaj tras i wyciągów" }).click();
   const searchPanel = page.locator(".map-search-panel");

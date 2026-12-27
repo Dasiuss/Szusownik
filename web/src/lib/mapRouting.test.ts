@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Position } from "./mapData.ts";
-import { findRoute, snapToRoute, trimRoute } from "./mapRouting.ts";
+import { findRoute, snapToPiste, snapToRoute, trimRoute } from "./mapRouting.ts";
 import { lineFeature, planeElevation, straightPiste } from "../../test/skiArea.ts";
 
 const A0: Position = [10.98, 46.97];
@@ -37,6 +37,35 @@ describe("findRoute", () => {
     const uids = route.sequence.map((item) => item.uid);
     expect(uids).toContain("lift/L");
     expect(route.sequence.find((item) => item.uid === "lift/L")?.kind).toBe("lift");
+  });
+
+  it("łączy piesze dojście do wyciągu do 150 m, ale trasa–trasa nadal 100 m", async () => {
+    const topA: Position = [10.3, 47.0];
+    const bottomA: Position = [10.302, 46.998];
+    // ~130 m na wschód od końca trasy A (1° długości ≈ 76 km na 47°N).
+    const liftBottom: Position = [10.3037, 46.998];
+    const bottomB: Position = [10.3, 46.996];
+    const lift = lineFeature("lift/L", [liftBottom, topA], { routeKind: "lift", aerialway: "chair_lift", name: "Wyciąg" });
+    const route = await findRoute(
+      [straightPiste("piste/A", topA, bottomA), lift, straightPiste("piste/B", topA, bottomB)],
+      bottomA,
+      bottomB,
+    );
+    expect(route.sequence.map((item) => item.uid)).toContain("lift/L");
+
+    // Bez wyciągu 130-metrowa przerwa między trasami nie może być skrótem.
+    await expect(findRoute(
+      [straightPiste("piste/A", topA, bottomA), straightPiste("piste/B", topA, bottomB)],
+      bottomA,
+      bottomB,
+    )).rejects.toThrow(/połączenia/);
+  });
+
+  it("snapToPiste domyślnie 100 m, z promieniem parkingowym 350 m", () => {
+    const piste = straightPiste("piste/A", A0, A1);
+    const point: Position = [A0[0] - 0.002, A0[1] + 0.002]; // ~240 m od trasy
+    expect(snapToPiste([piste], point)).toBeNull();
+    expect(snapToPiste([piste], point, undefined, 350)).not.toBeNull();
   });
 
   it("rzuca, gdy punkt jest dalej niż 100 m od trasy", async () => {

@@ -1,7 +1,7 @@
 // Weryfikuje, że demo-fixture (`public/fixtures/ride.csv`) przechodzi przez
 // logikę PWA i daje sensowne zjazdy z dopasowanymi trasami. Fixture jest
-// syntetyczny, ale osadzony na prawdziwej geometrii Sölden
-// (scripts/data/demo-solden.json), więc dopasowanie tras ma co złapać.
+// syntetyczny, ale osadzony na prawdziwej geometrii Ischgl/Samnaun
+// (scripts/data/demo-ischgl.json), więc dopasowanie tras ma co złapać.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import { matchRunRoutes } from "./routeMatching.ts";
 import { enrich, splitRuns } from "./runs.ts";
 
 const FIXTURE = fileURLToPath(new URL("../../public/fixtures/ride.csv", import.meta.url));
-const LOOP = fileURLToPath(new URL("../../../scripts/data/demo-solden.json", import.meta.url));
+const LOOP = fileURLToPath(new URL("../../../scripts/data/demo-ischgl.json", import.meta.url));
 
 interface LoopWay {
   id: number;
@@ -59,14 +59,14 @@ describe("demo fixture", () => {
     expect(runs.every((run) => run.distanceM > 1000)).toBe(true);
   });
 
-  it("dopasowuje trasy 1 i 1a do każdego zjazdu", () => {
+  it("dopasowuje trasy 4 i 1a do każdego zjazdu", () => {
     const features = loopFeatures();
     const runs = splitRuns(enrich(samples));
     for (const run of runs) {
       const match = matchRunRoutes(features, run.samples);
-      expect(match.sequence.map((item) => item.label)).toEqual(["1", "1a"]);
+      expect(match.sequence.map((item) => item.label)).toEqual(["4", "1a"]);
       expect(match.spans.length).toBe(2);
-      expect(match.routeName).toBe("1 → 1a");
+      expect(match.routeName).toBe("4 → 1a");
     }
   });
 

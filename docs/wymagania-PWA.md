@@ -8,7 +8,7 @@
 
 Prezentacja i analiza przejazdów: **dzień → zjazdy → wykresy**. Aplikacja działa offline
 (IndexedDB). Dane z urządzenia przez BLE; do developmentu i testów PWA służy
-**wbudowane demo** — generowany plik CSV osadzony na prawdziwych trasach Sölden
+**wbudowane demo** — generowany plik CSV osadzony na prawdziwych trasach Ischgl/Samnaun
 (`scripts/gen-demo-ride.mjs`).
 
 ## 2. Zasady UI
@@ -286,9 +286,9 @@ na nagraniach z auta defaulty wystarczą.
 
 - Fixture `web/public/fixtures/ride.csv` jest **generowany** przez
   `scripts/gen-demo-ride.mjs`: syntetyczny dzień narciarski osadzony na
-  prawdziwej geometrii OSM Sölden (`scripts/data/demo-solden.json`, snapshot z
-  Overpass): pętla **Gaislachkoglbahn II** (wyciąg w górę) + zjazd trasami
-  **`1` → `1a`**, powtórzona 3 razy. Dzięki temu działają i wykresy, i
+  prawdziwej geometrii OSM Ischgl/Samnaun (`scripts/data/demo-ischgl.json`,
+  snapshot z Overpass): pętla **Pardatschgratbahn** (wyciąg w górę) + zjazd
+  trasami **`4` → `1a`**, powtórzona 3 razy. Dzięki temu działają i wykresy, i
   dopasowanie tras (sekwencja + „poprzednie przejazdy”).
 - Plik ma poprawny nagłówek i semantykę **CSV v2** (`docs/jakosc-danych.md`).
   Wartości GNSS (satelity, HDOP, wiek pól) są **modelowane**, ale przechodzą
@@ -313,7 +313,7 @@ na nagraniach z auta defaulty wystarczą.
 - **MapLibre GL 6** — mapa: pełny widok (`MapView`) oraz mini-mapa śladu
   (`TraceMap`) nad wykresami; oba w osobnych, leniwie ładowanych chunkach.
 - **PMTiles + @protomaps/basemaps** — wektorowy podkład z lokalnego
-  `web/public/solden.pmtiles` (OSM, ODbL), styl `light`.
+  `web/public/ischgl.pmtiles` (OSM, ODbL), styl `light`.
 - **maplibre-contour** — poziomice 50 m liczone w przeglądarce z lokalnego DEM.
 - **vite-plugin-pwa** — manifest + service worker; precache całej paczki mapy
   (podkład, DEM, glify, sprity, snapshot tras), stabilny `cacheId`.

@@ -335,19 +335,20 @@ Odbiornik trzyma całą mapę w flash: `firmware/HudRekaw/src/map/map_data.h`
 danych OpenStreetMap (Overpass) i waliduje kierunek tras przez Open-Meteo:
 
 ```powershell
-node scripts/build-map.mjs                      # profil solden (domyślny)
+node scripts/build-map.mjs                      # profil ischgl (domyślny)
 node scripts/build-map.mjs --profile wroclaw    # profil Wrocław (testy)
 node scripts/build-map.mjs --refresh            # ponowne pobranie z Overpass
 ```
 
 Cache danych i raport kierunków lądują w `scripts/data/`.
 
-Profil `solden` używa **tego samego obszaru i tego samego wycinka OSM co PWA**
-(bbox `10.905, 46.886957, 11.028039, 46.999242`, źródło
-`scripts/data/overpass-pwa.json`). Dzięki temu HUD ma te same trasy i wyciągi
-co aplikacja — wcześniej korzystał z osobnego cache z mniejszym bboxem i gubił
-południowo-zachodnią część ośrodka. Elementy spoza obszaru są odsiewane przy
-generowaniu, a statusy `proposed`/`construction`/`disused` pomijane. Mapa jest rysowana
+Profil `ischgl` używa **tego samego obszaru i tego samego wycinka OSM co PWA**
+(bbox `10.235, 46.92, 10.408, 47.016` — Silvretta Arena: Ischgl + Samnaun,
+źródło `scripts/data/overpass-pwa.json`). Dzięki temu HUD ma te same trasy i
+czynne wyciągi pasażerskie co aplikacja (PWA pokazuje dodatkowo `zip_line`,
+których HUD nie rysuje). Elementy spoza obszaru są odsiewane przy
+generowaniu, a statusy `proposed`/`construction`/`disused` i typy
+niepasażerskie (`station`, `explosive` itp.) pomijane. Mapa jest rysowana
 środkowo na rowerzyście z projekcją „rybiego oka"; przy profilu Wrocław nie ma
 tras narciarskich, więc widok pozostaje zorientowany na północ.
 
@@ -370,8 +371,9 @@ rysuje ekran `NO POSITION` zamiast mapy.
 Logika progu jest czysta (`mapShouldRedraw` w `src/core/map_math`) i pokryta
 testami hostowymi (`firmware/test/host/hudrekaw/test_map_math.cpp`).
 
-W repo jest zbudowany profil **Wrocław** (2818 punktów, 1156 dróg). `build-map.mjs`
-domyślnie buduje jednak profil `solden`, więc do wgrania mapy Wrocław trzeba
+W repo jest zbudowany profil **Ischgl/Samnaun** (2493 punkty, 324 trasy,
+47 wyciągów, `map_data.h` ~52 KB). `build-map.mjs`
+domyślnie buduje profil `ischgl`, więc do wgrania mapy Wrocław trzeba
 jawnie podać `--profile wroclaw`.
 
 Bufor kandydatów labeli (`gLabelCandidates`) jest **statyczny** — nigdy lokalny.

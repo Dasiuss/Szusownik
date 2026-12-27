@@ -1,7 +1,7 @@
 import * as maplibregl from "maplibre-gl";
 import mlcontour from "maplibre-contour";
 import { clipVectorTile, tileIntersectsBounds } from "./tileClip.ts";
-import { SOLDEN_BOUNDS } from "./mapData.ts";
+import { ISCHGL_BOUNDS } from "./mapData.ts";
 import { CONTOUR_MINOR_M, contourThresholds, type ContourProfile } from "./contourLevels.ts";
 
 const BASE = import.meta.env.BASE_URL;
@@ -33,9 +33,9 @@ try {
     const [, z, x, y] = match.map(Number);
     // Kafelek poza obszarem danych: nie ma czego generować, a brakujące kafelki
     // DEM kończyłyby się błędem. Zwracamy pusty kafelek od razu.
-    if (!tileIntersectsBounds(z, x, y, SOLDEN_BOUNDS)) return { data: new ArrayBuffer(0) };
+    if (!tileIntersectsBounds(z, x, y, ISCHGL_BOUNDS)) return { data: new ArrayBuffer(0) };
     const response = await source.contourProtocolV4(request, abortController);
-    return { ...response, data: clipVectorTile(response.data as ArrayBuffer, z, x, y, SOLDEN_BOUNDS) };
+    return { ...response, data: clipVectorTile(response.data as ArrayBuffer, z, x, y, ISCHGL_BOUNDS) };
   });
   demSource = source;
 } catch (error) {

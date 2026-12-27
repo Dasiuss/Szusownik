@@ -17,10 +17,14 @@ import type { VisiblePeerLocation } from "../lib/supabase/locationPolicy.ts";
 import type { StoredRun } from "../lib/db.ts";
 import {
   AERIALWAY_LABELS,
+  DEFAULT_NAVIGATION_START,
   DIFFICULTY_COLORS,
-  SOLDEN_BOUNDS,
-  SOLDEN_CENTER,
+  ISCHGL_BOUNDS,
+  ISCHGL_CENTER,
+  PARKINGS,
+  RESORT_SITE,
   loadSkiData,
+  type Parking,
   type Position,
   type SkiData,
   type SkiFeature,
@@ -63,11 +67,11 @@ interface DevicePosition {
 }
 
 interface SelectedFeature {
-  source: "pistes" | "lifts" | "home";
+  source: "pistes" | "lifts" | "parking";
   ids: string[];
   uid: string;
   label: string;
-  kind: "piste" | "lift" | "home";
+  kind: "piste" | "lift" | "parking";
   difficulty: string;
   color: string;
   warning: boolean;
@@ -93,7 +97,9 @@ interface MapItem {
 
 type RouteMode = "idle" | "start" | "end";
 
-const HOME_COORDINATES: Position = [11.0095, 46.9726];
+// Parkingi leżą poza trasami (do ~270 m od najbliższej piste), więc tylko dla
+// znaczników parkingów pozwalamy na szerszy snap przy starcie/celu nawigacji.
+const PARKING_SNAP_RADIUS_M = 350;
 const NAVIGATION_REFRESH_MS = 5000;
 const NAVIGATION_MOVE_THRESHOLD_M = 15;
 const NAVIGATION_ON_ROUTE_M = 25;
@@ -343,7 +349,7 @@ function mapItemsFor(data: SkiData): MapItem[] {
   };
   for (const feature of data.pistes.features) add(feature, "pistes");
   for (const feature of data.lifts.features) add(feature, "lifts");
-  const siteRank = (site: string | null): number => site === "Sölden" ? 0 : site ? 1 : 2;
+  const siteRank = (site: string | null): number => site === RESORT_SITE ? 0 : site ? 1 : 2;
   return [...groups.values()].sort((first, second) =>
     siteRank(first.site) - siteRank(second.site)
     || (first.site ?? "").localeCompare(second.site ?? "", "pl", { sensitivity: "base" })
@@ -358,7 +364,7 @@ function routeDistanceLabel(distanceM: number): string {
 }
 
 function withinBounds(position: Position): boolean {
-  return position[0] >= SOLDEN_BOUNDS[0] && position[0] <= SOLDEN_BOUNDS[2] && position[1] >= SOLDEN_BOUNDS[1] && position[1] <= SOLDEN_BOUNDS[3];
+  return position[0] >= ISCHGL_BOUNDS[0] && position[0] <= ISCHGL_BOUNDS[2] && position[1] >= ISCHGL_BOUNDS[1] && position[1] <= ISCHGL_BOUNDS[3];
 }
 
 export default function MapView() {
@@ -374,6 +380,8 @@ function MapViewContent() {
   const routePointsRef = useRef<{ start: Position | null; end: Position | null }>({ start: null, end: null });
   const routeMarkersRef = useRef<{ start: maplibregl.Marker | null; end: maplibregl.Marker | null }>({ start: null, end: null });
   const hasCenteredOnPosition = useRef(false);
+  const hasFittedSlopes = useRef(false);
+  const elevationCacheRef = useRef(new Map<string, number>());
   const routeModeRef = useRef<RouteMode>("idle");
   const autoRouteRef = useRef(false);
   const navigationFromGpsRef = useRef(false);
@@ -565,30 +573,33 @@ function MapViewContent() {
     const map = new maplibregl.Map({
       container: mapContainer.current,
       style: buildMapStyle({ basemap: basemapReady }),
-      center: SOLDEN_CENTER,
+      center: ISCHGL_CENTER,
       zoom: window.matchMedia("(max-width: 768px)").matches ? 12 : 13,
       pitch: 40,
-      bearing: -90,
+      // Południe u góry: parkingi w wiosce są na dole, stoki i wyciągi nad nimi.
+      bearing: 180,
       maxPitch: 85,
       maxZoom: 19,
     });
     mapRef.current = map;
     map.addControl(new maplibregl.ScaleControl(), "bottom-left");
-    const homeMarkerElement = document.createElement("div");
-    homeMarkerElement.className = "home-marker";
-    homeMarkerElement.setAttribute("role", "img");
-    homeMarkerElement.setAttribute("aria-label", "Dom");
-    homeMarkerElement.title = "Dom";
-    homeMarkerElement.innerHTML = `
-      <svg viewBox="0 0 32 42" aria-hidden="true">
-        <path class="home-marker-pin" d="M16 41S2 25.5 2 15C2 7.3 8.3 1 16 1s14 6.3 14 14c0 10.5-14 26-14 26Z" />
-        <path class="home-marker-house" d="m8.5 19 7.5-6 7.5 6v8h-15v-8Zm4.5 8v-5h6v5" />
-      </svg>`;
-    homeMarkerElement.addEventListener("click", (event) => {
-      event.stopPropagation();
-      selectHome();
+    const parkingMarkers = PARKINGS.map((parking) => {
+      const element = document.createElement("div");
+      element.className = "parking-marker";
+      element.setAttribute("role", "img");
+      element.setAttribute("aria-label", `Parking ${parking.name}`);
+      element.title = parking.name;
+      element.innerHTML = `
+        <svg viewBox="0 0 32 42" aria-hidden="true">
+          <path class="parking-marker-pin" d="M16 41S2 25.5 2 15C2 7.3 8.3 1 16 1s14 6.3 14 14c0 10.5-14 26-14 26Z" />
+          <text class="parking-marker-letter" x="16" y="21" text-anchor="middle">P</text>
+        </svg>`;
+      element.addEventListener("click", (event) => {
+        event.stopPropagation();
+        selectParking(parking);
+      });
+      return new maplibregl.Marker({ element, anchor: "bottom" }).setLngLat(parking.coordinates).addTo(map);
     });
-    const homeMarker = new maplibregl.Marker({ element: homeMarkerElement, anchor: "bottom" }).setLngLat(HOME_COORDINATES).addTo(map);
     let cancelled = false;
     const installLayers = async () => {
       if (cancelled || map.getSource("pistes")) return;
@@ -699,7 +710,7 @@ function MapViewContent() {
       cancelled = true;
       for (const marker of Object.values(routeMarkersRef.current)) marker?.remove();
       map.remove();
-      homeMarker.remove();
+      for (const marker of parkingMarkers) marker.remove();
       mapRef.current = null;
     };
     // The map is created once; source data is synchronized by the effects below.
@@ -711,6 +722,17 @@ function MapViewContent() {
     if (!map || !mapReady) return;
     sourceData(map, "pistes", mapData.pistes);
     sourceData(map, "lifts", mapData.lifts);
+    if (hasFittedSlopes.current || hasCenteredOnPosition.current) return;
+    const slopeCoordinates: Position[] = [];
+    for (const feature of [...mapData.pistes.features, ...mapData.lifts.features]) {
+      const points = feature.geometry.type === "Polygon" ? feature.geometry.coordinates[0] : feature.geometry.coordinates;
+      slopeCoordinates.push(...points);
+    }
+    if (slopeCoordinates.length === 0) return;
+    const coordinates = [...slopeCoordinates, ...PARKINGS.map((parking) => parking.coordinates)];
+    hasFittedSlopes.current = true;
+    const bounds = coordinates.reduce((result, coordinate) => result.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
+    map.fitBounds(bounds, { padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 });
   }, [mapData, mapReady]);
 
   useEffect(() => {
@@ -797,7 +819,23 @@ function MapViewContent() {
     await new Promise((resolve) => window.setTimeout(resolve, 50));
     try {
       const map = mapRef.current;
-      const result = await findRoute(mapData.lines, routeStart, routeEnd, (coordinate) => terrainElevationAt(map, coordinate));
+      const elevationCache = elevationCacheRef.current;
+      const cachedElevation = (coordinate: Position): number | null => {
+        const key = `${coordinate[0].toFixed(6)},${coordinate[1].toFixed(6)}`;
+        const cached = elevationCache.get(key);
+        if (cached !== undefined) return cached;
+        const value = terrainElevationAt(map, coordinate);
+        if (value !== null) elevationCache.set(key, value);
+        return value;
+      };
+      // Wysokości z DEM tylko wtedy, gdy są dostępne dla całej sieci tras.
+      // Częściowo wczytane kafelki dają mieszankę null/wartości, która łamie
+      // spójność kierunków w grafie (np. domyślny start z P1 gubił połączenie).
+      const hasNetworkElevation = map?.areTilesLoaded() === true && mapData.lines.every((feature) => {
+        const coordinates = feature.geometry.coordinates;
+        return cachedElevation(coordinates[0]) !== null && cachedElevation(coordinates[coordinates.length - 1]) !== null;
+      });
+      const result = await findRoute(mapData.lines, routeStart, routeEnd, hasNetworkElevation ? cachedElevation : undefined);
       // Wynik spóźniony (wyczyszczenie lub nowy cel) nie może nadpisać stanu.
       if (generation !== routeGenerationRef.current) return;
       setRoute(result);
@@ -870,10 +908,9 @@ function MapViewContent() {
   function clearHighlightedFeature(): void {
     const map = mapRef.current;
     blinkRef.current += 1;
-    if (map && highlightedRef.current) {
-      if (highlightedRef.current.source !== "home") {
-        for (const id of highlightedRef.current.ids) map.setFeatureState({ source: highlightedRef.current.source, id }, { selected: false });
-      }
+    const highlighted = highlightedRef.current;
+    if (map && highlighted && (highlighted.source === "pistes" || highlighted.source === "lifts")) {
+      for (const id of highlighted.ids) map.setFeatureState({ source: highlighted.source, id }, { selected: false });
     }
     highlightedRef.current = null;
   }
@@ -895,14 +932,14 @@ function MapViewContent() {
     blinkSelection(item.source, item.ids);
   }
 
-  function selectHome(): void {
+  function selectParking(parking: Parking): void {
     clearHighlightedFeature();
     const next: SelectedFeature = {
-      source: "home",
+      source: "parking",
       ids: [],
-      uid: "home",
-      label: "Dom",
-      kind: "home",
+      uid: `parking/${parking.id}`,
+      label: parking.name,
+      kind: "parking",
       difficulty: "unknown",
       color: "#0b3d66",
       warning: false,
@@ -911,7 +948,7 @@ function MapViewContent() {
       openingHours: "",
       lengthM: null,
       elevationDifferenceM: null,
-      navigationCoordinate: HOME_COORDINATES,
+      navigationCoordinate: parking.coordinates,
     };
     highlightedRef.current = next;
     setSelected(next);
@@ -955,20 +992,32 @@ function MapViewContent() {
     setRouteMode("start");
   }
 
+  function snappedNavigationStart(position: Position): Position {
+    // Przy parkingu pozwalamy na szerszy snap (dojście pieszo), na stoku zostaje 100 m.
+    const nearParking = PARKINGS.some((parking) => coordinateDistance(parking.coordinates, position) <= 150);
+    const snapped = snapToPiste(mapData.lines, position, undefined, nearParking ? PARKING_SNAP_RADIUS_M : undefined);
+    return snapped?.coordinate ?? position;
+  }
+
   function navigateToSelected(): void {
     if (!selected) return;
-    const navigationStart = deviceStart ?? HOME_COORDINATES;
-    let target = HOME_COORDINATES;
+    const navigationStart = snappedNavigationStart(deviceStart ?? DEFAULT_NAVIGATION_START);
+    let target = selected.navigationCoordinate ?? DEFAULT_NAVIGATION_START;
     let liftUid: string | undefined;
-    if (selected.kind !== "home") {
+    if (selected.kind !== "parking") {
       const feature = featureIndex.get(selected.uid);
       if (!feature) return;
-      target = selected.navigationCoordinate ?? featureReferenceCoordinate(feature) ?? HOME_COORDINATES;
+      target = selected.navigationCoordinate ?? featureReferenceCoordinate(feature) ?? DEFAULT_NAVIGATION_START;
       liftUid = selected.kind === "lift" ? selected.uid : undefined;
     }
-    const snapped = snapToPiste(mapData.lines, target, liftUid);
+    const snapRadius = selected.kind === "parking" ? PARKING_SNAP_RADIUS_M : undefined;
+    const snapped = snapToPiste(mapData.lines, target, liftUid, snapRadius);
     if (!snapped) {
       setRouteError("Nie znalazłem trasy w pobliżu wybranego celu.");
+      return;
+    }
+    if (coordinateDistance(navigationStart, snapped.coordinate) <= 1) {
+      setRouteError("Jesteś już na miejscu.");
       return;
     }
     navigationFromGpsRef.current = deviceStart !== null;
@@ -1005,7 +1054,7 @@ function MapViewContent() {
 
   return (
     <div className="map-page">
-      <div className="map-canvas" ref={mapContainer} aria-label="Mapa tras narciarskich Sölden" />
+      <div className="map-canvas" ref={mapContainer} aria-label="Mapa tras narciarskich Ischgl" />
       <div className="map-actions">
         {coverageActive && <span className="map-coverage-counter" role="status">Przejechane {coverage.visitedCount} z {coverage.total} tras</span>}
         <button className="map-icon-button" type="button" onClick={centerOnPosition} disabled={!position} aria-label="Pokaż moją pozycję" title="Pokaż moją pozycję"><Icon name="activity" size={19} /></button>
@@ -1036,7 +1085,7 @@ function MapViewContent() {
       {selected && (
         <section className="map-feature-card">
           <button className="map-card-close" type="button" onClick={closeSelected} aria-label="Zamknij szczegóły"><Icon name="x" size={16} /></button>
-          <span className="map-feature-kicker">{selected.kind === "lift" ? "Wyciąg" : selected.kind === "home" ? "Dom" : "Trasa"}</span>
+          <span className="map-feature-kicker">{selected.kind === "lift" ? "Wyciąg" : selected.kind === "parking" ? "Parking" : "Trasa"}</span>
            <strong className="map-feature-title" style={{ color: selected.color }}>
              {selected.kind === "lift" && <LiftIcon aerialway={selected.aerialway} size={19} />}
              <span>{selected.label}</span>
@@ -1048,13 +1097,13 @@ function MapViewContent() {
             <b>{selected.difficulty === "unknown" ? "Trudność nieznana" : selected.difficulty}{selected.warning ? " · ostrzeżenie" : ""}</b>
             {groomingLabel(selected.grooming) && <small>{groomingLabel(selected.grooming)}</small>}
           </span>}
-          {selected.kind !== "home" && <span className="map-feature-opening-hours"><small>Godziny</small><b>{selected.openingHours || "brak danych"}</b></span>}
-          {selected.kind !== "home" && <div className="map-feature-metrics">
+          {selected.kind !== "parking" && <span className="map-feature-opening-hours"><small>Godziny</small><b>{selected.openingHours || "brak danych"}</b></span>}
+          {selected.kind !== "parking" && <div className="map-feature-metrics">
             <span title="Długość"><Icon name="ruler" size={14} /><b>{formatDistance(selected.lengthM)}</b></span>
             <span title="Różnica wysokości"><Icon name="mountain" size={14} /><b>{formatElevationDifference(selected.elevationDifferenceM)}</b></span>
             <span title="Średnie nachylenie"><Icon name="percent" size={14} /><b>{formatAverageSlope(selected.lengthM, selected.elevationDifferenceM)}</b></span>
           </div>}
-          <button className="map-feature-navigate" type="button" onClick={navigateToSelected}>{selected.kind === "home" ? "Nawiguj do domu" : "Nawiguj"}</button>
+          <button className="map-feature-navigate" type="button" onClick={navigateToSelected}>{selected.kind === "parking" ? "Nawiguj do parkingu" : "Nawiguj"}</button>
         </section>
       )}
 

@@ -24,7 +24,7 @@ W dokumentacji stosowane są cztery poziomy pewności:
 | Ryzyko / luka | Znany problem, niepełny test albo zachowanie, którego nie wolno uznać za gotowe produkcyjnie. |
 
 Najważniejsza zasada: wynik testu z danymi w `PROGMEM`, testowym powtórzeniem
-trasy lub statycznym obszarem Sölden nie jest jeszcze testem finalnego
+trasy lub statycznym obszarem jednego ośrodka (Ischgl/Samnaun) nie jest jeszcze testem finalnego
 urządzenia z kartą SD i rzeczywistym GPS.
 
 ## 2. Docelowy podział odpowiedzialności
@@ -122,8 +122,9 @@ CSV      HUD             |
 - W czasie budowania cache'ować źródło Overpass i generować lokalny snapshot;
   PWA używa snapshotu i innych precache'owanych zasobów, bez zapytań do
   dostawców map w runtime.
-- Zakres pobierania danych mapowych ograniczyć do Sölden, ale nie blokować
-  użytkownikowi przesuwania widoku poza ten zakres.
+- Zakres pobierania danych mapowych ograniczyć do bieżącego ośrodka
+  (Ischgl/Samnaun), ale nie blokować użytkownikowi przesuwania widoku poza ten
+  zakres.
 - Dane wektorowe tras i wyciągów trzymać w lokalnym snapshocie precache'owanym
   przez service worker (bez TTL i bez zapytań sieciowych w runtime).
 - Panel wyniku routingu ma być mały i pokazywać łączny dystans oraz kolorową

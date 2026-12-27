@@ -1,11 +1,12 @@
 // Fixture małego ośrodka narciarskiego dla testów mapy i routingu.
-// Współrzędne to [lon, lat] (kolejność GeoJSON/MapLibre).
+// Współrzędne to [lon, lat] (kolejność GeoJSON/MapLibre). Leżą w bboxie
+// Ischgl/Samnaun, żeby dało się je testować razem z clippingiem mapy.
 
 import type { OverpassElement, Position, SkiLineFeature, SkiProperties } from "../src/lib/mapData.ts";
 
 /** Płaszczyzna wysokości: maleje na południe i wschód (zjazd w dół). */
 export function planeElevation([longitude, latitude]: Position): number {
-  return 1000 - (latitude - 46.96) * 1000 - (longitude - 10.98) * 3000;
+  return 1000 - (latitude - 46.99) * 1000 - (longitude - 10.3) * 3000;
 }
 
 export function lineFeature(
@@ -50,9 +51,9 @@ export function overpassElements(): OverpassElement[] {
       id: 1,
       tags: { "piste:type": "downhill", "piste:difficulty": "easy", name: "Łatwa", ref: "1", "piste:grooming": "classic" },
       geometry: [
-        { lon: 10.98, lat: 46.97 },
-        { lon: 10.982, lat: 46.968 },
-        { lon: 10.984, lat: 46.966 },
+        { lon: 10.3, lat: 47.0 },
+        { lon: 10.302, lat: 46.998 },
+        { lon: 10.304, lat: 46.996 },
       ],
     },
     {
@@ -60,8 +61,8 @@ export function overpassElements(): OverpassElement[] {
       id: 2,
       tags: { "piste:type": "downhill", "piste:difficulty": "expert", name: "Czarna" },
       geometry: [
-        { lon: 10.984, lat: 46.966 },
-        { lon: 10.986, lat: 46.963 },
+        { lon: 10.304, lat: 46.996 },
+        { lon: 10.306, lat: 46.993 },
       ],
     },
     {
@@ -69,8 +70,8 @@ export function overpassElements(): OverpassElement[] {
       id: 3,
       tags: { "piste:type": "downhill", "piste:grooming": "no", name: "Zamknięta" },
       geometry: [
-        { lon: 10.98, lat: 46.97 },
-        { lon: 10.981, lat: 46.969 },
+        { lon: 10.3, lat: 47.0 },
+        { lon: 10.301, lat: 46.999 },
       ],
     },
     {
@@ -78,8 +79,8 @@ export function overpassElements(): OverpassElement[] {
       id: 4,
       tags: { "piste:type": "downhill", "piste:difficulty": "freeride", name: "Freeride" },
       geometry: [
-        { lon: 10.98, lat: 46.97 },
-        { lon: 10.9805, lat: 46.9695 },
+        { lon: 10.3, lat: 47.0 },
+        { lon: 10.3005, lat: 46.9995 },
       ],
     },
     {
@@ -87,8 +88,8 @@ export function overpassElements(): OverpassElement[] {
       id: 5,
       tags: { aerialway: "chair_lift", name: "Krzesełko", ref: "A" },
       geometry: [
-        { lon: 10.984, lat: 46.966 },
-        { lon: 10.98, lat: 46.97 },
+        { lon: 10.304, lat: 46.996 },
+        { lon: 10.3, lat: 47.0 },
       ],
     },
     {
@@ -97,10 +98,10 @@ export function overpassElements(): OverpassElement[] {
       id: 6,
       tags: { "piste:type": "downhill", "piste:difficulty": "intermediate", name: "Pętla" },
       geometry: [
-        { lon: 10.99, lat: 46.965 },
-        { lon: 10.991, lat: 46.965 },
-        { lon: 10.991, lat: 46.964 },
-        { lon: 10.99, lat: 46.965 },
+        { lon: 10.31, lat: 46.995 },
+        { lon: 10.311, lat: 46.995 },
+        { lon: 10.311, lat: 46.994 },
+        { lon: 10.31, lat: 46.995 },
       ],
     },
     {

@@ -2,9 +2,9 @@
 
 Plik `ride.csv` to **generowane** dane demonstracyjne, a nie nagranie z
 urządzenia: syntetyczny dzień narciarski osadzony na prawdziwej geometrii OSM
-Sölden. Powstaje z `scripts/gen-demo-ride.mjs` na podstawie
-`scripts/data/demo-solden.json` (pętla Gaislachkoglbahn II + zjazd trasami
-`1` → `1a`, 3 zjazdy). Format to poprawny CSV v2, ale wartości GNSS są
+Ischgl/Samnaun. Powstaje z `scripts/gen-demo-ride.mjs` na podstawie
+`scripts/data/demo-ischgl.json` (pętla Pardatschgratbahn + zjazd trasami
+`4` → `1a`, 3 zjazdy). Format to poprawny CSV v2, ale wartości GNSS są
 modelowane. Szczegóły: `docs/wymagania-PWA.md` §8.
 
 Przy seedowaniu PWA przesuwa timestampy do bieżącego czasu i zapisuje plik jako
@@ -12,7 +12,7 @@ Przy seedowaniu PWA przesuwa timestampy do bieżącego czasu i zapisuje plik jak
 
 Regeneracja fixture (development):
 
-1. (Opcjonalnie) podmień snapshot geometrii `scripts/data/demo-solden.json`.
+1. (Opcjonalnie) podmień snapshot geometrii `scripts/data/demo-ischgl.json`.
 2. Uruchom generator: `node scripts/gen-demo-ride.mjs` albo `npm run gen:demo`
    (w `web/`).
 3. Zwiększ wersję klucza `DEMO_SEEDED_KEY` w `web/src/lib/data.ts`, żeby

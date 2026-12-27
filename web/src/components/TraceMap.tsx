@@ -12,7 +12,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&ur
 import { Icon } from "./Icon.tsx";
 import {
   DIFFICULTY_COLORS,
-  SOLDEN_CENTER,
+  ISCHGL_CENTER,
   getSkiDataForMatching,
   loadSkiData,
   type SkiData,
@@ -206,17 +206,17 @@ export default function TraceMap({ traces, highlight, ariaLabel = "Mapa śladu" 
         contours: true,
         contourProfile: "zoom",
       }),
-      center: SOLDEN_CENTER,
+      center: ISCHGL_CENTER,
       zoom: 12,
       pitch: 0,
-      bearing: -90,
+      bearing: 180,
       maxPitch: 0,
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
       attributionControl: { compact: true },
     });
-    // Stała orientacja jak w dużej mapie (bearing -90) — bez obrotu gestami.
+    // Stała orientacja jak w dużej mapie (bearing 180) — bez obrotu gestami.
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     mapRef.current = map;

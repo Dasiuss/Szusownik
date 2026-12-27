@@ -2,19 +2,35 @@ import { clipLineToRect, clipRingToRect, type TileRect } from "./tileClip.ts";
 
 export type Position = [number, number];
 
-// Bbox danych mapy: west, south, east, north. Musi zgadzać się z
-// `scripts/build-map-assets.mjs` i ekstrakcją `solden.pmtiles`.
-export const SOLDEN_BOUNDS: [number, number, number, number] = [
-  10.905, 46.886957, 11.028039, 46.999242,
+// Bbox danych mapy (Silvretta Arena: Ischgl + Samnaun): west, south, east, north.
+// Musi zgadzać się z `scripts/build-map-assets.mjs` i ekstrakcją `ischgl.pmtiles`.
+export const ISCHGL_BOUNDS: [number, number, number, number] = [
+  10.235, 46.92, 10.408, 47.016,
 ];
-export const SOLDEN_CENTER: Position = [10.977123714520985, 46.95802633395613];
+export const ISCHGL_CENTER: Position = [10.3215, 46.968];
 export const ROUTE_SNAP_RADIUS_M = 100;
 
-export const HOME_COORDINATES: Position = [11.0095, 46.9726];
+// Parkingi przy dolnych stacjach kolejek w Ischgl — znaczniki na mapie.
+// Domyślny start nawigacji bez GPS to P1 przy Silvrettabahn.
+export interface Parking {
+  id: string;
+  name: string;
+  coordinates: Position;
+}
+export const PARKINGS: Parking[] = [
+  { id: "silvretta-p1", name: "Silvrettaparkplatz West P1", coordinates: [10.2865339, 47.0106811] },
+  { id: "silvretta-p2", name: "Silvrettaparkplatz Ost P2", coordinates: [10.287682, 47.0118157] },
+  { id: "silvrettagarage", name: "Silvrettagarage", coordinates: [10.2877372, 47.0106955] },
+  { id: "fimbabahnweg", name: "Parkplatz Fimbabahnweg", coordinates: [10.2934362, 47.0121031] },
+  { id: "florian-p3", name: "Florianparkplatz P3", coordinates: [10.295301, 47.0149336] },
+  { id: "florian-garage", name: "Florian-Garage", coordinates: [10.2949141, 47.0150022] },
+];
+export const DEFAULT_NAVIGATION_START: Position = PARKINGS[0].coordinates;
+export const RESORT_SITE = "Silvretta Arena Ischgl/Samnaun";
 
 // Snapshot OSM (trasy + wyciągi) budowany przez `scripts/build-map-assets.mjs`
 // i precache'owany razem z resztą zasobów mapy. Brak zapytań do Overpassa.
-const SKI_SNAPSHOT_URL = `${import.meta.env.BASE_URL}overpass-solden.json`;
+const SKI_SNAPSHOT_URL = `${import.meta.env.BASE_URL}overpass-ischgl.json`;
 
 export const DIFFICULTY_COLORS: Record<string, string> = {
   novice: "#22c55e",
@@ -187,8 +203,12 @@ function normalizeElement(element: OverpassElement, routeKind: "piste" | "lift",
   };
 }
 
-// Statusy, w których wyciąg nie jest czynny (projekty, budowa, zamknięte).
-const NON_PASSENGER_AERIALWAY = new Set(["proposed", "construction", "abandoned", "disused", "razed", "no"]);
+// Statusy i typy, które nie są czynnym wyciągiem pasażerskim (projekty, budowa,
+// zamknięte, stacje, liny techniczne/odstrzałowe).
+const NON_PASSENGER_AERIALWAY = new Set([
+  "proposed", "construction", "abandoned", "disused", "razed", "no",
+  "station", "pylon", "stop_position", "goods", "explosive", "yes",
+]);
 
 export function normalizeSkiData(elements: OverpassElement[]): SkiData {
   const pistes: SkiFeature[] = [];
@@ -286,7 +306,7 @@ export async function loadSkiData(): Promise<SkiData> {
       if (!response.ok) throw new Error(`Snapshot tras: HTTP ${response.status}`);
       const payload = (await response.json()) as OverpassResponse;
       if (!Array.isArray(payload.elements)) throw new Error("Snapshot tras: brak danych");
-      matchingSkiData = clipSkiDataToBounds(normalizeSkiData(payload.elements), SOLDEN_BOUNDS);
+      matchingSkiData = clipSkiDataToBounds(normalizeSkiData(payload.elements), ISCHGL_BOUNDS);
       return matchingSkiData;
     } finally {
       inflightLoad = null;

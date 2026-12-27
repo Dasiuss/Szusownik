@@ -2,6 +2,9 @@ import { ROUTE_SNAP_RADIUS_M, type Position, type SkiLineFeature, type SkiProper
 
 const METERS_PER_DEGREE = 111320;
 const ROUTE_CONNECT_RADIUS_M = 100;
+// Dojście pieszo od dolnej stacji wyciągu do trasy bywa dłuższe niż 100 m
+// (np. Silvrettabahn I w Ischgl ma ~130 m do końca trasy 1).
+const LIFT_CONNECT_RADIUS_M = 150;
 const ROUTE_ELEVATION_TOLERANCE_M = 15;
 
 type RouteKind = "piste" | "lift";
@@ -272,28 +275,37 @@ function nearestRoutePoint(feature: NormalizedRouteFeature, coordinates: Positio
   };
 }
 
-function nearestPiste(normalizedFeatures: NormalizedRouteFeature[], coordinates: Position): SnappedRoutePoint | null {
+function nearestPiste(
+  normalizedFeatures: NormalizedRouteFeature[],
+  coordinates: Position,
+  radius: number = ROUTE_SNAP_RADIUS_M,
+): SnappedRoutePoint | null {
   let nearest: RoutePoint & { featureUid: string } | null = null;
   for (const feature of normalizedFeatures) {
-    if (feature.kind !== "piste" || !isWithinRouteBounds(coordinates, feature, ROUTE_SNAP_RADIUS_M)) continue;
+    if (feature.kind !== "piste" || !isWithinRouteBounds(coordinates, feature, radius)) continue;
     const candidate = nearestRoutePoint(feature, coordinates);
     if (!nearest || candidate.distance < nearest.distance) {
       nearest = { ...candidate, featureUid: feature.uid };
     }
   }
-  if (!nearest || nearest.distance > ROUTE_SNAP_RADIUS_M) return null;
+  if (!nearest || nearest.distance > radius) return null;
   return { ...nearest, uid: nearest.featureUid };
 }
 
-export function snapToPiste(features: SkiLineFeature[], coordinate: Position, liftUid?: string): SnappedRoutePoint | null {
+export function snapToPiste(
+  features: SkiLineFeature[],
+  coordinate: Position,
+  liftUid?: string,
+  radius: number = ROUTE_SNAP_RADIUS_M,
+): SnappedRoutePoint | null {
   const normalizedFeatures = normalizeRouteFeatures(features);
-  let snap = nearestPiste(normalizedFeatures, coordinate);
+  let snap = nearestPiste(normalizedFeatures, coordinate, radius);
 
   if (liftUid) {
     const lift = normalizedFeatures.find((feature) => feature.uid === liftUid && feature.kind === "lift");
     if (lift) {
       const liftPoint = nearestRoutePoint(lift, coordinate);
-      const liftSnap = nearestPiste(normalizedFeatures, liftPoint.coordinate);
+      const liftSnap = nearestPiste(normalizedFeatures, liftPoint.coordinate, radius);
       if (liftSnap && (!snap || liftSnap.distance < snap.distance)) snap = liftSnap;
     }
   }
@@ -610,6 +622,19 @@ function buildRouteGraph(features: NormalizedRouteFeature[], getElevation: Eleva
     ]);
   }
 
+  // Punkty styku tras leżą między końcami tej samej geometrii — zamiast
+  // zapytania DEM per styk interpolujemy wysokość z końców trasy (jak dla
+  // punktów start/cel). To radykalnie zmniejsza liczbę odczytów terenu.
+  const elevationAlongFeature = (feature: NormalizedRouteFeature, location: number, coordinate: Position): number | null => {
+    const points = pointsByFeature.get(feature.uid) ?? [];
+    const start = points.find((point) => point.location === 0);
+    const end = points.find((point) => point.location === feature.length);
+    if (start && end && hasElevation(start.elevation) && hasElevation(end.elevation) && feature.length > 0) {
+      return start.elevation + (end.elevation - start.elevation) * (location / feature.length);
+    }
+    return elevationAt(getElevation, coordinate);
+  };
+
   for (const extra of extraPoints) {
     const feature = featureByUid.get(extra.uid);
     if (!feature) continue;
@@ -638,7 +663,7 @@ function buildRouteGraph(features: NormalizedRouteFeature[], getElevation: Eleva
     for (const targetFeature of features) {
       if (targetFeature.uid === sourceFeature.uid) continue;
       if (sourceFeature.kind !== "lift" && targetFeature.kind !== "lift") continue;
-      if (!isWithinRouteBounds(sourcePoint.coordinate, targetFeature, ROUTE_CONNECT_RADIUS_M)) continue;
+      if (!isWithinRouteBounds(sourcePoint.coordinate, targetFeature, LIFT_CONNECT_RADIUS_M)) continue;
 
       let targetPoint: RoutePointRecord | null = null;
       let connectionDistance = Infinity;
@@ -654,17 +679,17 @@ function buildRouteGraph(features: NormalizedRouteFeature[], getElevation: Eleva
         }
       } else {
         const nearest = nearestRoutePoint(targetFeature, sourcePoint.coordinate);
-        if (nearest.distance <= ROUTE_CONNECT_RADIUS_M) {
+        if (nearest.distance <= LIFT_CONNECT_RADIUS_M) {
           targetPoint = addPoint(targetFeature, {
             coordinate: nearest.coordinate,
             location: nearest.location,
-            elevation: elevationAt(getElevation, nearest.coordinate),
+            elevation: elevationAlongFeature(targetFeature, nearest.location, nearest.coordinate),
           });
           connectionDistance = nearest.distance;
         }
       }
 
-      if (targetPoint && connectionDistance <= ROUTE_CONNECT_RADIUS_M) {
+      if (targetPoint && connectionDistance <= LIFT_CONNECT_RADIUS_M) {
         connectionSpecs.push({ sourcePoint, targetPoint, distance: connectionDistance });
       }
     }
@@ -682,12 +707,12 @@ function buildRouteGraph(features: NormalizedRouteFeature[], getElevation: Eleva
         const firstPoint = addPoint(firstFeature, {
           coordinate: contact.firstCoordinate,
           location: contact.firstLocation,
-          elevation: elevationAt(getElevation, contact.firstCoordinate),
+          elevation: elevationAlongFeature(firstFeature, contact.firstLocation, contact.firstCoordinate),
         });
         const secondPoint = addPoint(secondFeature, {
           coordinate: contact.secondCoordinate,
           location: contact.secondLocation,
-          elevation: elevationAt(getElevation, contact.secondCoordinate),
+          elevation: elevationAlongFeature(secondFeature, contact.secondLocation, contact.secondCoordinate),
         });
         connectionSpecs.push(
           { sourcePoint: firstPoint, targetPoint: secondPoint, distance: contact.distance },

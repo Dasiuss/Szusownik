@@ -25,11 +25,11 @@ service worker. Aplikacja nie odpytuje żadnego zewnętrznego dostawcy map.
 
 | Zasób | Plik w `web/public/` | Typ | Zastosowanie |
 | --- | --- | --- | --- |
-| Podkład wektorowy | `solden.pmtiles` (OSM/Protomaps) | vector | podkład |
+| Podkład wektorowy | `ischgl.pmtiles` (OSM/Protomaps) | vector | podkład |
 | DEM | `dem/{z}/{x}/{y}.png` (AWS Terrain Tiles, terrarium) | raster-dem | teren 3D, cieniowanie, poziomice |
 | Glify | `fonts/{fontstack}/{range}.pbf` (Noto Sans: Regular, Medium, Bold, Italic) | glyphs | etykiety |
 | Sprity | `sprites/v4/light` | sprite | ikony POI |
-| Trasy i wyciągi | `overpass-solden.json` (snapshot OSM) | JSON | trasy, wyciągi, routing |
+| Trasy i wyciągi | `overpass-ischgl.json` (snapshot OSM) | JSON | trasy, wyciągi, routing |
 
 Zasoby odtwarza `scripts/build-map-assets.mjs` (DEM, glify, sprity, snapshot).
 Kafelki podkładu buduje osobno CLI Protomaps (`pmtiles extract`).
@@ -78,17 +78,17 @@ Testy pilnujące mapy (poza `protocol`/routingiem):
 | `contourLevels.test.ts` | progi poziomic: stałe w dużej mapie, zależne od zoomu w mini-mapach |
 | `tileClip.test.ts` | przycinanie linii, poligonów i punktów do bboxa |
 | `mapDataClip.test.ts` | przycinanie tras/wyciągów + odsiew wyciągów „w projekcie" |
-| `mapSnapshot.test.ts` | dane OSM: obszar, brak wyciągów w budowie, trasy 36/38/39/40 |
+| `mapSnapshot.test.ts` | dane OSM: obszar, brak wyciągów w budowie/lin technicznych, trasy i wyciągi Ischgl oraz Samnaun |
 | `e2e/app.spec.ts` | mapa renderuje się na lokalnym snapshocie (bez sieci) |
 
 Zakres danych mapy (bbox):
 
 ```js
-[10.905, 46.886957, 11.028039, 46.999242] // west, south, east, north
+[10.235, 46.92, 10.408, 47.016] // west, south, east, north
 ```
 
-Bounds są ustawione na źródłach raster-dem i wektorowym i ograniczają pobieranie
-danych do obszaru Sölden. Nie są ograniczeniem interfejsu mapy: mapa celowo nie
+Bounds obejmują **Silvretta Arena (Ischgl + Samnaun)** i są ustawione na źródłach
+raster-dem i wektorowym, ograniczając pobieranie danych do tego obszaru. Nie są ograniczeniem interfejsu mapy: mapa celowo nie
 ma `maxBounds`, więc użytkownik może swobodnie przesuwać widok dalej, tylko
 zobaczy tło/fog poza obszarem danych.
 
@@ -98,12 +98,12 @@ atrybucją (m.in. Austria DGM, EU-DEM, SRTM/USGS).
 
 Konfiguracja referencyjna:
 
-- początkowy środek kamery `[10.977123714520985, 46.95802633395613]`;
-- zoom desktop `13`, telefon `12` przy breakpoint `768px`;
-- pitch `40`, bearing `-90`, max pitch `85`, max zoom `19`;
-- terrain exaggeration `0.6`;
+- zapasowy środek kamery `[10.3215, 46.968]` i zoom `13` (desktop) / `12` (telefon, breakpoint `768px`) przed wczytaniem tras;
+- domyślny obrót: bearing `180` (południe u góry) — parkingi w wiosce są na dole ekranu, a trasy i wyciągi prowadzą w górę ekranu;
+- domyślny widok po wczytaniu tras i wyciągów: `fitBounds` do geometrii tras, wyciągów **i parkingów** (padding `48`, maxZoom `14`), z zachowaniem pitch `40` i bearing `180`;
+- max pitch `85`, max zoom `19`, terrain exaggeration `0.6`;
 - `ScaleControl` w lewym dolnym rogu; bez klikalnego zoomu i kompasu;
-- stały marker domu `32x42`, kolor `#0b3d66`, pozycja `[11.0095, 46.9726]`;
+- sześć znaczników parkingów przy dolnych stacjach kolejek (`32x42`, kolor `#0b3d66`, litera `P`) — patrz §9;
 - sky/fog: `#a5d6f5`, `#f0f6fa`, `#e8eef2`;
 - worker MapLibre ładowany z bundla Vite przez `setWorkerUrl`.
 
@@ -111,16 +111,16 @@ Konfiguracja referencyjna:
 
 Aplikacja **nie odpytuje Overpassa w czasie działania**. Snapshot tras powstaje
 przy budowie (`scripts/build-map-assets.mjs --refresh`) i leży w
-`web/public/overpass-solden.json`. Zapytanie obejmuje bbox mapy powiększony
+`web/public/overpass-ischgl.json`. Zapytanie obejmuje bbox mapy powiększony
 o 0,03° (żeby elementy przecinające granicę były kompletne):
 
 ```text
 [out:json][timeout:90];
 (
-  way["piste:type"](46.856957,10.875,47.029242,11.058039);
-  relation["piste:type"](46.856957,10.875,47.029242,11.058039);
-  way["aerialway"](46.856957,10.875,47.029242,11.058039);
-  relation["site"="piste"](46.856957,10.875,47.029242,11.058039);
+  way["piste:type"](46.89,10.205,47.046,10.438);
+  relation["piste:type"](46.89,10.205,47.046,10.438);
+  way["aerialway"](46.89,10.205,47.046,10.438);
+  relation["site"="piste"](46.89,10.205,47.046,10.438);
 );
 out body geom;
 ```
@@ -243,7 +243,7 @@ warstwy wyglądały bardziej minimalistycznie.
 MapLibre z `MapView`) pokazuje nad wykresami w `RunView` i `DaySummaryView`
 trasy OSM, wyciągi i ślad GPS kolorowany prędkością. Kamera jest płaska i ma
 **stałą orientację** jak duża mapa: `pitch 0`, `maxPitch 0`, obrót wyłączony
-(`dragRotate` + `touchZoomRotate`/`keyboard` bez rotacji), `bearing -90`, ten
+(`dragRotate` + `touchZoomRotate`/`keyboard` bez rotacji), `bearing 180`, ten
 sam wektorowy podkład co duża mapa oraz poziomice w profilu `zoom` (interwał
 podwajany przy oddalaniu — inaczej niż w dużej mapie, patrz wyżej), ale bez
 terenu 3D i cieniowania (`dem`/`sky` nie są dodawane). W prawym górnym rogu
@@ -317,6 +317,9 @@ przy każdym porównaniu.
 
 Połączenie tras jest rozważane przy odległości do `100 m`. Bbox ogranicza
 liczbę porównań, a `closestSegmentPoints` szuka najbliższych punktów segmentów.
+Połączenia z wyciągami (końce tras ↔ stacje) mają osobny promień
+`LIFT_CONNECT_RADIUS_M = 150 m`, bo dojście pieszo od dolnej stacji do trasy
+bywa dłuższe niż 100 m (np. Silvrettabahn I w Ischgl ma ~130 m do końca trasy 1).
 Dla każdej pary tras graf dostaje: najlepszy styk w promieniu (jak dotąd) plus
 bliskie kontakty tras — kontakty do `5 m` (`JUNCTION_DISTANCE_M`), grupowane
 przechodnio (single linkage, union-find) w klastry min. `10 m` od siebie
@@ -331,7 +334,8 @@ dziesiątki fałszywych „połączeń” 10–100 m, które rozdmuchują graf (
 Dijkstra na sortowanej tablicy) i pozwalają routerowi ciąć przez teren zamiast
 jechać trasą.
 
-Połączenia z wyciągami bazują głównie na endpointach wyciągu. Krawędzie wyciągu
+Połączenia z wyciągami bazują głównie na endpointach wyciągu (promień
+`LIFT_CONNECT_RADIUS_M = 150 m`). Krawędzie wyciągu
 mają kierunek normalny w górę oraz awaryjny w dół. Kierunek w dół dostaje karę
 `downhillLiftCount = 1`.
 
@@ -433,7 +437,7 @@ połączeniu. Dalsza droga trasy (Szusownik -> HudRekaw) i rysowanie są w
 
 Karta zaznaczonej trasy pokazuje `opening_hours`, `grooming`, długość oraz bezwzględną różnicę
 między najniższą i najwyższą próbką geometrii z DEM. Ma również przycisk
-`Nawiguj`, który używa pozycji GPS jako startu lub markera domu przy braku GPS.
+`Nawiguj`, który używa pozycji GPS jako startu lub domyślnego parkingu P1 przy braku GPS.
 Po udanym wyznaczeniu trasy karta szczegółów zamyka się razem z panelem
 wyszukiwania; przy błędzie (brak trasy w pobliżu celu) karta zostaje otwarta.
 Po zaznaczeniu kliknięciem na mapie prowadzi do dokładnego miejsca kliknięcia;
@@ -465,7 +469,7 @@ ekranu głównego"). Pierwsze otwarcie bez sieci, przed pobraniem cache, nie jes
 obsługiwane.
 
 ```text
-solden.pmtiles, dem/**, fonts/**, sprites/**, overpass-solden.json
+ischgl.pmtiles, dem/**, fonts/**, sprites/**, overpass-ischgl.json
 ```
 
 Konfiguracja: `vite.config.ts` → `workbox.globPatterns` oraz
@@ -475,19 +479,19 @@ Cache jest **stabilny** (`cacheId: "szusownik"`), a Workbox używa rewizji
 poszczególnych plików. Aktualizacja PWA dociąga więc tylko zmienione zasoby,
 a nie całą paczkę mapy. `cleanupOutdatedCaches` usuwa stare cache.
 
-Trasy i wyciągi pochodzą z lokalnego snapshotu (`overpass-solden.json`) —
+Trasy i wyciągi pochodzą z lokalnego snapshotu (`overpass-ischgl.json`) —
 aplikacja **nie odpytuje Overpassa** i nie ma już cache w `localStorage` ani
 TTL. Snapshot jest przefiltrowany do bboxu mapy przy budowie
 (`scripts/build-map-assets.mjs`) ze źródła `scripts/data/overpass-pwa.json`
-(wycinek OSM dla PWA; `node scripts/build-map-assets.mjs --refresh` pobiera go
-z Overpassa). To osobny plik od cache HudRekawa (`overpass-solden.json`), bo
-ten miał mniejszy bbox i gubił trasy w południowo-zachodniej części ośrodka.
+(wycinek OSM wspólny dla PWA i HudRekawa; `node scripts/build-map-assets.mjs --refresh`
+pobiera go z Overpassa).
 
 Przy wczytaniu snapshot jest normalizowany i przycinany do bboxa
 (`clipSkiDataToBounds`): trasy przecinające granicę kończą się na niej, a te
 całkowicie poza obszarem znikają — spójnie z podkładem i poziomicami.
-Wyciągi w statusie `proposed`/`construction`/`abandoned`/`disused`/`razed`
-nie są pokazywane (to projekty, nie czynne koleje).
+Wyciągi w statusie `proposed`/`construction`/`abandoned`/`disused`/`razed`/`no`
+oraz typy niepasażerskie (`station`, `pylon`, `stop_position`, `goods`,
+`explosive`, `yes`) nie są pokazywane.
 
 **PMTiles i HTTP Range.** PMTiles normalnie czyta archiwum przez `Range`
 (206). Service worker precache'ujący plik zwraca go w całości (200), co psuje
@@ -512,21 +516,32 @@ W referencyjnym `MapyTest` nie ma:
 W Szusowniku bieżąca pozycja mapy pochodzi bezpośrednio z telefonu przez
 `navigator.geolocation.watchPosition` i jest rysowana jako niebieska kropka.
 Domyślnie bieżąca pozycja telefonu jest początkiem nawigacji z karty elementu.
-Przy braku GPS nawigacja z karty zaczyna się ze stałego markera domu. Ręczny
+Przy braku GPS nawigacja z karty startuje z domyślnego parkingu **P1
+(Silvrettaparkplatz West, przy Silvrettabahn)**. Ręczny
 routing zaczyna się przyciskiem i wymaga dwóch kliknięć na mapie.
 Odmowa uprawnień lub brak sygnału GPS nie blokuje mapy ani ręcznego routingu.
 
-GPS jest używany jako start tylko wtedy, gdy mieści się w `SOLDEN_BOUNDS`
+Na mapie jest sześć znaczników parkingów przy dolnych stacjach kolejek w Ischgl:
+Silvrettaparkplatz West P1, Silvrettaparkplatz Ost P2, Silvrettagarage,
+Parkplatz Fimbabahnweg (Fimbabahn), Florianparkplatz P3 i Florian-Garage
+(Pardatschgratbahn). Kliknięcie znacznika otwiera kartę parkingu z przyciskiem
+„Nawiguj do parkingu”. Parkingi leżą poza trasami (do ~270 m od najbliższej
+piste), więc dla znaczników parkingów oraz GPS znajdującego się w pobliżu
+parkingu (≤150 m od jego współrzędnych) start/cel nawigacji korzysta z
+szerszego promienia snapa `PARKING_SNAP_RADIUS_M = 350 m`; zwykłe kliknięcia i
+GPS poza parkingami nadal mają `ROUTE_SNAP_RADIUS_M = 100 m`.
+
+GPS jest używany jako start tylko wtedy, gdy mieści się w `ISCHGL_BOUNDS`
 (tych samych, co limity pobierania kafelków i DEM). Pozycja poza obszarem
-Sölden jest traktowana jak brak GPS i nawigacja startuje z markera domu.
-Dzięki temu testy z domu nie próbują wyznaczać trasy z lokalizacji poza
+Ischgl/Samnaun jest traktowana jak brak GPS i nawigacja startuje z parkingu P1.
+Dzięki temu testy z domu (Kappl) nie próbują wyznaczać trasy z lokalizacji poza
 ośrodkiem.
 
-`SOLDEN_BOUNDS` to prostokąt pokrycia danych, a nie granica ośrodka. Jest
+`ISCHGL_BOUNDS` to prostokąt pokrycia danych, a nie granica ośrodka. Jest
 szerszy niż same stoki, więc dopuszcza pozycję w dolinie lub na okolicznym
 szczycie. To celowo tania, pierwsza bramka: jeśli GPS przejdzie prostokąt, ale
 jest dalej niż `ROUTE_SNAP_RADIUS_M = 100 m` od trasy, `findRoute` zwróci
-czytelny błąd zamiast wyznaczać trasę z domu. Twardsza bramka (snap do trasy
+czytelny błąd zamiast wyznaczać trasę z parkingu. Twardsza bramka (snap do trasy
 albo osobny polygon ośrodka) to ewentualne rozszerzenie, jeśli okaże się, że
 prostokąt przepuszcza zbyt wiele punktów.
 
@@ -554,7 +569,7 @@ postęp wzdłuż trasy, a `trimRoute` odcina przebytą część i zachowuje kole
 oraz etykiety pozostałych odcinków. Pełny `findRoute` jest uruchamiany dopiero,
 gdy pozycja zjedzie z trasy. To ważne, bo `findRoute` przy każdym wywołaniu
 synchronicznie normalizuje geometrie i buduje graf Dijkstry na głównym wątku;
-odpalenie go co 5 s powodowałoby zacięcia. Nawigacja z markera domu i routing
+odpalenie go co 5 s powodowałoby zacięcia. Nawigacja z parkingu (fallback bez GPS) i routing
 ręczny nie są odświeżane cyklicznie.
 
 `trimRoute` przelicza cały koszt trasy, nie tylko dystans. Każda krawędź trasy
@@ -665,7 +680,7 @@ Dobre decyzje do zachowania:
 Kosztowne miejsca:
 
 - kwadratowe porównywanie tras i segmentów;
-- wielokrotne `queryTerrainElevation`;
+- `queryTerrainElevation` (ograniczone: wysokości końców tras są cache'owane w `MapView`, a punkty styku tras interpolowane z końców; DEM jest używany tylko, gdy kafelki są wczytane i komplet wysokości końców jest dostępny — w przeciwnym razie routingu używa spójnego fallbacku bez wysokości);
 - budowa grafu synchronicznie po kliknięciu celu;
 - sortowana tablica zamiast kopca w Dijkstrze;
 - wszystkie warstwy i logika w jednym komponencie.

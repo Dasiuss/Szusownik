@@ -206,8 +206,9 @@ porównują z zawartością na dysku — rozjazd wywala test.
   `web/test/golden/device-done.json` (linia `BLE done ...` z monitora).
 - Demo PWA: `web/public/fixtures/ride.csv` — generowany przez
   `scripts/gen-demo-ride.mjs` (albo `npm run gen:demo` w `web/`) na prawdziwej
-  geometrii Sölden (`scripts/data/demo-solden.json`). Test `demoFixture.test.ts`
-  pilnuje, że plik daje 3 zjazdy i dopasowanie tras `1 → 1a`.
+  geometrii Ischgl/Samnaun (`scripts/data/demo-ischgl.json`). Test
+  `demoFixture.test.ts` pilnuje, że plik daje 3 zjazdy i dopasowanie tras
+  `4 → 1a`.
 - Generatory syntetyczne: `web/test/fixtures.ts` (zjazd, postój, przejazd z `lifts`
   wyciągami — liczba zjazdów znana z góry, `lifts + 1`).
 - Fixture mapy/routingu: `web/test/skiArea.ts` (syntetyczny ośrodek, provider
@@ -225,8 +226,8 @@ Podmiana realnego nagrania: skopiuj plik z karty do `test data/`, zaktualizuj
 - Symulator kompresuje zlib-em Node; nie wymagamy bajtowej równości z miniz.
   Porównujemy rozmiar raw, CRC i zdekompresowaną treść — dlatego golden trzyma
   `raw` i `crc`, a nie `comp`/`frames`.
-- Mapa w e2e ma zamockowany Overpass; MapLibre renderuje w Chromium przez
-  SwiftShader (wolniejsze, ale stabilne).
+- Mapa w e2e renderuje się na lokalnym snapshocie OSM (bez mocka Overpass);
+  MapLibre renderuje w Chromium przez SwiftShader (wolniejsze, ale stabilne).
 - `npm run build` używa `tsc` z projektem referencyjnym bez `-b`, więc nie
   type-checkuje źródeł; testy Vitest transpilują bez typowania. To znane
   (nie zmieniamy w tym zakresie).

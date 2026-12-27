@@ -1,6 +1,6 @@
 // Wspólne dane testowe: realne nagranie z urządzenia i generatory syntetyczne.
 // Realne pliki czytamy z `test data/` (repo root); demo `public/fixtures/` jest
-// generowane (scripts/gen-demo-ride.mjs) na prawdziwej geometrii Sölden.
+// generowane (scripts/gen-demo-ride.mjs) na prawdziwej geometrii Ischgl/Samnaun.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

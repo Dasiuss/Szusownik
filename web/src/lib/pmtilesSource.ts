@@ -1,12 +1,12 @@
 import * as maplibregl from "maplibre-gl";
 import { PMTiles, Protocol, type RangeResponse, type Source } from "pmtiles";
-import { SOLDEN_BOUNDS } from "./mapData.ts";
+import { ISCHGL_BOUNDS } from "./mapData.ts";
 import { clipVectorTile } from "./tileClip.ts";
 
 const BASE = import.meta.env.BASE_URL;
 
 // Klucz archiwum w protokole `pmtiles://`. Używany też w stylu mapy.
-export const PMTILES_KEY = "solden.pmtiles";
+export const PMTILES_KEY = "ischgl.pmtiles";
 const PMTILES_URL = `${window.location.origin}${BASE}${PMTILES_KEY}`;
 
 /**
@@ -59,7 +59,7 @@ export function prepareBasemap(): Promise<boolean> {
           if (!match) return tile;
           const [, z, x, y] = match.map(Number);
           const data = tile.data as ArrayBuffer;
-          return { ...tile, data: clipVectorTile(data, z, x, y, SOLDEN_BOUNDS) };
+          return { ...tile, data: clipVectorTile(data, z, x, y, ISCHGL_BOUNDS) };
         });
         return true;
       } catch (error) {

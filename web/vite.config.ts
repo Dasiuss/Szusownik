@@ -39,7 +39,7 @@ export default defineConfig({
         // Precache całej mapy offline: podkład (pmtiles), DEM (png), glify
         // (pbf), sprity i snapshot tras (json).
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,pbf,json,pmtiles}"],
-        // `solden.pmtiles` ma ~3 MB, a domyślny limit Workbox to 2 MB.
+        // `ischgl.pmtiles` ma ~3 MB, a domyślny limit Workbox to 2 MB.
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024,
         cleanupOutdatedCaches: true,
       },

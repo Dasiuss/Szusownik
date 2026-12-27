@@ -2,9 +2,9 @@
 // Generuje demonstracyjne nagranie PWA: `web/public/fixtures/ride.csv`.
 //
 // Nie da się nagrać realnego przejazdu, więc budujemy syntetyczny, ale
-// osadzony na PRAWDZIWYCH trasach Sölden (snapshot OSM w
-// `scripts/data/demo-solden.json`). Pętla: wyciąg Gaislachkoglbahn II (w górę)
-// + zjazd trasami `1` i `1a` (w dół), powtórzona kilka razy — dzięki temu
+// osadzony na PRAWDZIWYCH trasach Ischgl/Samnaun (snapshot OSM w
+// `scripts/data/demo-ischgl.json`). Pętla: wyciąg Pardatschgratbahn (w górę)
+// + zjazd trasami `4` i `1a` (w dół), powtórzona kilka razy — dzięki temu
 // dopasowanie tras w PWA ma co pokazać (sekwencja + „poprzednie przejazdy").
 //
 // Uruchomienie:  node scripts/gen-demo-ride.mjs
@@ -17,7 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const DATA = path.join(ROOT, "scripts", "data", "demo-solden.json");
+const DATA = path.join(ROOT, "scripts", "data", "demo-ischgl.json");
 const OUTPUT = path.join(ROOT, "web", "public", "fixtures", "ride.csv");
 
 const HEADER =
@@ -146,7 +146,7 @@ for (const way of data.descent) {
 }
 const descent = buildPolyline(descentNodes);
 
-// Wyciąg: orientuj od dołu do góry, wysokość liniowo 2181 -> 3015.
+// Wyciąg: orientuj od dołu do góry, wysokość liniowo bottomElev -> topElev.
 const liftPoints = data.lift.geometry.map(([lon, lat]) => ({ lon, lat }));
 if (metersBetween(liftPoints[0], descentNodes[descentNodes.length - 1]) > metersBetween(liftPoints[liftPoints.length - 1], descentNodes[descentNodes.length - 1])) {
   liftPoints.reverse();
@@ -239,5 +239,5 @@ fs.writeFileSync(OUTPUT, csv);
 const maxSpeed = Math.max(...samples.map((sample) => sample.speed));
 const durationMin = ((timeMs - BASE_MS) / 60000).toFixed(1);
 console.log(`zapisano ${path.relative(ROOT, OUTPUT)}`);
-console.log(`  pętla: ${Math.round(descent.total)} m zjazdu (${data.descent.map((w) => w.name).join(" -> ")}) + ${Math.round(lift.total)} m wyciągu`);
+console.log(`  pętla: ${Math.round(descent.total)} m zjazdu (${data.descent.map((w) => w.ref || w.name).join(" -> ")}) + ${Math.round(lift.total)} m wyciągu`);
 console.log(`  laps=${LAPS} próbki=${samples.length} czas=${durationMin} min maxSpeed=${maxSpeed} km/h rozmiar=${(csv.length / 1024).toFixed(0)} KB`);
