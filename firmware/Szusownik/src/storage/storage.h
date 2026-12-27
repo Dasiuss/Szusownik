@@ -7,7 +7,8 @@
 
 // Zapis SUROWEGO CSV na microSD (bez filtrowania). Rotacja: domknięcie pliku na
 // postoju (chroni dane przed odcięciem zasilania) oraz na żądanie sync z PWA.
-// Bez kasowania po wysyłce. Pliki postojowe (bez .meta) nie są listowane.
+// Bez kasowania po wysyłce. Pliki postojowe (bez .meta; po potwierdzeniu
+// postoju ze znacznikiem .rest) nie są listowane.
 // Czysta logika (rotacja, bufor listy, format linii) mieszka w src/core/.
 
 // Wpis listy plików dla BLE (LIST:<since>). Nazwa FAT bez wiodącego ukośnika.
@@ -40,12 +41,18 @@ class Storage {
   void rotateForSync();  // nowy otworzy się przy kolejnej próbce
   // Rolka na postoju: gdy prędkość < SZ_ROLL_STOP_BELOW_KMH przez SZ_ROLL_HOLD_MS
   // (tylko przy poprawnym fixie), domyka plik; ponowne uzbrojenie po prędkości
-  // > SZ_ROLL_REARM_ABOVE_KMH przez SZ_ROLL_HOLD_MS. Wołane z pętli co iterację.
+  // > SZ_ROLL_REARM_ABOVE_KMH przez SZ_ROLL_HOLD_MS. Po SZ_ROLL_STOP_CONFIRM_MS
+  // bez uzbrojenia plik zostaje potwierdzonym plikiem postojowym, a późniejszy
+  // ruch zamyka go i otwiera świeży plik jazdy. Wołane z pętli co iterację.
   void updateFileRotation(float kmh, bool fixValid);
   // Tworzy plik "<bieżący>.csv.meta" po potwierdzonym ruchu (uzbrojenie rolki).
   // Brak .meta = plik postojowy (nie listowany, nie pobierany). Wołane z pętli
   // co iterację; szybki early-out, gdy nie ma czego zapisywać.
   void ensureMeta();
+  // Tworzy plik "<bieżący>.csv.rest", gdy kandydat po rolce nie uzbroił się
+  // przez SZ_ROLL_STOP_CONFIRM_MS. Zostaje na SD do debugowania/sprzątania,
+  // nigdy nie towarzyszy mu .meta. Wołane z pętli co iterację.
+  void ensureRest();
   // FIFO: gdy wolne miejsce < SZ_SD_MIN_FREE_BYTES, kasuj najstarsze CSV
   // (nazwy YYYYMMDD_HHMMSS sortują się chronologicznie).
   void ensureFreeSpace();
@@ -75,6 +82,7 @@ class Storage {
   unsigned long syncMaxMs_ = 0;
   core::RotationState rotation_;   // rolka na postoju (czysta logika w src/core)
   bool metaWritten_ = false;        // .meta bieżącego pliku już utworzony
+  bool restWritten_ = false;        // .rest bieżącego pliku potwierdzonego postoju
   core::RecordTracker recordTracker_;
   bool recordStateLoaded_ = false;
   bool recordPersistFailing_ = false;

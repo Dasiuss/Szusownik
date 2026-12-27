@@ -120,13 +120,18 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
   i godzinę — wcześniej nie zapisujemy na SD (brak fallbacku `LOG_<millis>.csv`).
   Próbki z fixem, ale jeszcze bez poprawnego UTC, są pomijane.
 - **Rolka na postoju** (mechanizm w §7): po zatrzymaniu bieżący plik jest
-  domykany, a nowy otwiera się przy kolejnej próbce. Dane „w ruchu" lądują w
-  zamkniętym pliku, więc w chwili odcięcia zasilania otwarty jest tylko plik z
-  próbkami z postoju (bezwartościowy). Jeden postój = jedna rolka.
+  domykany, a nowy plik-kandydat otwiera się przy kolejnej próbce. Dane „w ruchu"
+  lądują w zamkniętym pliku, więc w chwili odcięcia zasilania otwarty jest tylko
+  plik z próbkami z postoju (bezwartościowy). Jeden postój = jedna rolka.
 - **Plik towarzyszący `.meta`**: `<nazwa>.csv.meta` powstaje po potwierdzonym
   ruchu (§7). Jego brak oznacza plik postojowy — takiego CSV firmware **nie
   listuje** (`countCsv`/`listCsv`), więc PWA go nie widzi i nie pobiera. Format
   prosty `klucz=wartość` (`v=1`, `csv=<nazwa>`), rozszerzalny bez serializera JSON.
+- **Znacznik potwierdzonego postoju `.rest`**: `<nazwa>.csv.rest` (ten sam format
+  co `.meta`) powstaje, gdy kandydat przez `SZ_ROLL_STOP_CONFIRM_MS` (120 s) nie
+  uzbroił się po rolce. Plik jest trwale postojowy: nigdy nie dostaje `.meta` i nie
+  jest listowany. `.rest` zostaje na karcie do debugowania i jest usuwany razem z
+  CSV przez FIFO.
 - **Rotacja też przy żądaniu pobrania** — pobierane pliki zawsze kompletne/zamknięte.
 - **Okresowy flush pliku** co `SZ_SD_COMMIT_MS` (10 s). `File::flush()` to
   `fflush` + `fsync`, a `fsync` na VFS FAT (`vfs_fat_fsync`, potwierdzone
@@ -145,13 +150,26 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
 
 - Cel: w chwili odcięcia zasilania mieć na karcie **domknięty** plik z danymi
   „w ruchu"; otwarty ma być tylko plik z próbkami z postoju (bezwartościowy).
-- Maszyna stanu (`Storage::updateFileRotation`, wołana co iterację pętli na
-  `millis()`, nie na próbce):
+  Postój trwający co najmniej 120 s ma dodatkowo nie trafiać do PWA.
+- Maszyna stanu (`core::RotationState` + `Storage::updateFileRotation`, wołana co
+  iterację pętli na `millis()`, nie na próbce):
   - **Rolka**: `fixValid && prędkość < SZ_ROLL_STOP_BELOW_KMH` (0.3 km/h) przez
-    `SZ_ROLL_HOLD_MS` (3 s) → `close()`, uzbrojenie zdjęte.
+    `SZ_ROLL_HOLD_MS` (3 s) → `close()`, uzbrojenie zdjęte; od tej chwili liczy
+    się `SZ_ROLL_STOP_CONFIRM_MS` (120 s) na plik-kandydata.
   - **Uzbrojenie**: `fixValid && prędkość > SZ_ROLL_REARM_ABOVE_KMH` (5 km/h)
     przez `SZ_ROLL_HOLD_MS` (3 s) → uzbrojenie włączone.
   - Start: uzbrojenie **wyłączone** — pierwsza rolka dopiero po realnym ruchu.
+    Pierwszy plik jest kandydatem, a jego licznik 120 s startuje przy otwarciu
+    pliku (pierwsza próbka z poprawnym UTC).
+  - **Krótki postój < 120 s**: uzbrojenie wraca przed upływem licznika → plik
+    kandydata dostaje `.meta` i zawiera cały krótki przystanek (bez zmiany).
+  - **Potwierdzony postój ≥ 120 s**: jeśli od rolki (lub od otwarcia pierwszego
+    pliku) minęło 120 s bez uzbrojenia, kandydat dostaje trwały znacznik `.rest`
+    i nigdy nie dostaje `.meta`. Po powrocie ruchu (uzbrojenie) plik postojowy
+    jest zamykany, a kolejna próbka otwiera świeży plik jazdy z `.meta`. Pierwsze
+    ~3 s ruszania po długim postoju zostają więc w ukrytym pliku postojowym.
+  - Licznik 120 s działa też bez poprawnego fixa (długi brak fixa po rolce nie
+    zostawia pliku bez znacznika) i nie resetuje się przy otwarciu kandydata.
 - Jeden postój = **dokładnie jedna** rolka (zdjęte uzbrojenie blokuje mnożenie
   plików na jednym postoju). Ruch < 5 km/h (korek, kolejka) nie jest chroniony —
   świadomie: takie dane nie są istotne, a ochrona mnożyłaby pliki.
@@ -162,15 +180,22 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
 - **Zapis `.meta`** (`Storage::ensureMeta()`, wołane co iterację pętli): tworzy
   `<bieżący>.csv.meta` i domyka go (`flush`) w chwili uzbrojenia rolki, czyli po
   potwierdzonym ruchu (> 5 km/h przez 3 s). Kolejność jest istotna — brak `.meta`
-  ma niezawodnie znaczyć „ten plik nigdy nie miał jazdy". Jeśli prąd padnie przed
-  zapisem `.meta`, w CSV nie ma jeszcze żadnej próbki z jazdy, więc nic cennego
-  nie ginie. `.meta` powstaje też dla pliku otwartego, gdy uzbrojenie już trwa
-  (np. ruch tuż po starcie urządzenia).
+  ma niezawodnie znaczyć „ten plik nigdy nie miał jazdy". Plik potwierdzonego
+  postoju (`.rest`) nigdy nie dostaje `.meta`. Jeśli prąd padnie przed zapisem
+  `.meta`, w CSV nie ma jeszcze żadnej próbki z jazdy, więc nic cennego nie
+  ginie. `.meta` powstaje też dla pliku otwartego, gdy uzbrojenie już trwa
+  (np. świeży plik po powrocie ruchu albo po rotacji sync).
+- **Zapis `.rest`** (`Storage::ensureRest()`, wołane co iterację pętli): tworzy
+  `<bieżący>.csv.rest` z tym samym formatem `v=1` / `csv=<nazwa>` w chwili
+  potwierdzenia postoju (120 s bez uzbrojenia). Jest tylko znacznikiem
+  diagnostycznym; `countCsv`/`listCsv` go ignorują, a PWA nie widzi takiego CSV.
+- HUD, dystans dnia, max dnia, `RunTracker` i sygnał rekordu działają na surowych
+  próbkach **bez zmian** — ignorowanie postoju dotyczy zapisu widocznego dla PWA.
 - Pliki bez `.meta` **nie są kasowane** — zostają na karcie. FIFO
-  (`ensureFreeSpace`) kasuje CSV razem z jego `.meta`.
+  (`ensureFreeSpace`) kasuje CSV razem z jego `.meta` i `.rest`.
 - `/record.state` leży w katalogu głównym SD, nie ma pliku `.meta` i nie trafia
-  na listę plików PWA. FIFO usuwa tylko CSV wraz z `.meta`, więc stan rekordu
-  pozostaje na karcie.
+  na listę plików PWA. FIFO usuwa tylko CSV wraz z towarzyszącymi znacznikami,
+  więc stan rekordu pozostaje na karcie.
 - Rolka na podjazd (wysokościowa) **usunięta** — jeden mechanizm, nie dwa.
   Cięcie na zjazdy robi PWA (własna metoda, `web/src/lib/runs.ts`).
 - Progi do dostrojenia (patrz „Otwarte punkty").
@@ -241,9 +266,11 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
 ## 10. Otwarte punkty
 
 1. **Progi rolki na postoju** (`SZ_ROLL_STOP_BELOW_KMH` 0.3,
-   `SZ_ROLL_REARM_ABOVE_KMH` 5, `SZ_ROLL_HOLD_MS` 3 s) — logika hostowa ma
-   testy granic i liczników; zachowanie z rzeczywistym GNSS pozostaje do
-   obserwacji w terenie.
+   `SZ_ROLL_REARM_ABOVE_KMH` 5, `SZ_ROLL_HOLD_MS` 3 s,
+   `SZ_ROLL_STOP_CONFIRM_MS` 120 s) — logika hostowa ma testy granic i
+   liczników; zachowanie z rzeczywistym GNSS (czy prędkość w budynku spada
+   poniżej 0,3 km/h na 3 s i nie przekracza 5 km/h przez 3 s) pozostaje do
+   weryfikacji na nagraniu z prawdziwego postoju.
 2. **Współbieżność** — zapis na SD + transfer BLE + buzzer w czasie
    kontrolowanej jazdy pozostaje do weryfikacji na ESP32.
 3. **Rozmiar pliku na jeden zjazd** — zmierzyć bajty i próbki w praktyce;

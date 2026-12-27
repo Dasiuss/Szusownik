@@ -134,6 +134,8 @@ bieżącego firmware na urządzeniu. Nie zmienia progów rolki ani ustawień buz
    W logu powinny wystąpić `SD meta` po potwierdzonym ruchu i dokładnie jeden
    `SD rolka (postoj) zamyka ...`; po postoju może zostać otwarty nowy plik.
    Pozostań na postoju jeszcze 10 s i sprawdź, że nie pojawia się kolejna rolka.
+   Po co najmniej 120 s postoju pojawia się `SD postoj potwierdzony ...` oraz
+   `SD rest ...`; po powrocie ruchu `SD postoj konczy ...` i świeży `SD meta`.
    Powtórz ruch i postój, aby sprawdzić ponowne uzbrojenie. Zanotuj prędkości
    GNSS z linii `GNSS smpl`; naturalny test terenowy potwierdza zachowanie przy
    realnych danych, ale nie kalibruje granicy co do 0,1 km/h.

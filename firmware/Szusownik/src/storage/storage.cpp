@@ -145,6 +145,8 @@ bool Storage::openLog(const String& stamp) {
   if (logFile.size() == 0) logFile.println(SZ_CSV_HEADER);
   fileOpen_ = true;
   metaWritten_ = false;  // nowy plik: .meta dopiero po potwierdzonym ruchu
+  restWritten_ = false;
+  if (!rotation_.armed) rotation_.beginCandidate(millis());  // start: 120 s od otwarcia pliku
   SZ_LOGIF("SD open %s", currentName_.c_str());
   return true;
 }
@@ -201,6 +203,7 @@ void Storage::close() {
     logFile.close();
     fileOpen_ = false;
     metaWritten_ = false;
+    restWritten_ = false;
   }
   if (ready_ && recordStateLoaded_ && recordDirty_) persistRecordState();
 }
@@ -210,18 +213,25 @@ void Storage::rotateForSync() {
 }
 
 void Storage::updateFileRotation(float kmh, bool fixValid) {
-  const core::RotationConfig config{SZ_ROLL_STOP_BELOW_KMH, SZ_ROLL_REARM_ABOVE_KMH, SZ_ROLL_HOLD_MS};
-  if (rotation_.update(kmh, fixValid, millis(), config)) {
+  const core::RotationConfig config{SZ_ROLL_STOP_BELOW_KMH, SZ_ROLL_REARM_ABOVE_KMH, SZ_ROLL_HOLD_MS,
+                                    SZ_ROLL_STOP_CONFIRM_MS};
+  const core::RotationEvent event = rotation_.update(kmh, fixValid, millis(), config);
+  if (event == core::RotationEvent::Roll) {
     SZ_LOGIF("SD rolka (postoj) zamyka %s", currentName_.c_str());
     close();  // main otworzy nowy plik przy kolejnej próbce
+  } else if (event == core::RotationEvent::StopConfirmed) {
+    SZ_LOGIF("SD postoj potwierdzony %s", currentName_.c_str());
+  } else if (event == core::RotationEvent::RearmAfterStop) {
+    SZ_LOGIF("SD postoj konczy %s", currentName_.c_str());
+    close();  // plik postojowy zostaje bez .meta; main otworzy świeży plik jazdy
   }
 }
 
 void Storage::ensureMeta() {
   // Warunek: otwarty plik + potwierdzony ruch (uzbrojenie rolki) + brak .meta.
-  // Kolejność jest istotna: .meta powstaje i jest domykane (flush) w chwili
-  // potwierdzenia ruchu, więc brak .meta niezawodnie znaczy "brak jazdy".
-  if (!ready_ || !fileOpen_ || !rotation_.armed || metaWritten_) return;
+  // Plik potwierdzonego postoju nigdy nie dostaje .meta, nawet jeśli w tej
+  // samej iteracji rolka właśnie się uzbroiła (RearmAfterStop zamyka go).
+  if (!ready_ || !fileOpen_ || !rotation_.armed || rotation_.parked || metaWritten_) return;
   String p = currentName_;
   if (!p.startsWith("/")) p = "/" + p;
   String metaPath = p + SZ_CSV_META_SUFFIX;
@@ -235,6 +245,23 @@ void Storage::ensureMeta() {
   m.close();
   metaWritten_ = true;
   SZ_LOGIF("SD meta %s", metaPath.c_str());
+}
+
+void Storage::ensureRest() {
+  if (!ready_ || !fileOpen_ || !rotation_.parked || metaWritten_ || restWritten_) return;
+  String p = currentName_;
+  if (!p.startsWith("/")) p = "/" + p;
+  String restPath = p + SZ_CSV_REST_SUFFIX;
+  File r = SD.open(restPath, FILE_WRITE);
+  if (!r) {
+    SZ_LOGEF("SD rest open fail %s", restPath.c_str());
+    return;
+  }
+  r.printf("v=1\ncsv=%s\n", currentName_.c_str());
+  r.flush();
+  r.close();
+  restWritten_ = true;
+  SZ_LOGIF("SD rest %s", restPath.c_str());
 }
 
 uint32_t Storage::countCsv() const {
@@ -397,6 +424,7 @@ void Storage::ensureFreeSpace() {
     if (SD.remove(oldest)) {
       SZ_LOGWF("SD FIFO kasuje %s", oldest.c_str());
       SD.remove(oldest + SZ_CSV_META_SUFFIX);  // plik towarzyszący
+      SD.remove(oldest + SZ_CSV_REST_SUFFIX);  // znacznik potwierdzonego postoju
     } else {
       return;
     }

@@ -114,24 +114,78 @@ describe("splitRuns", () => {
     }
   });
 
-  it("przerwa >= 1 h rozdziela aktywności zamiast scalać w jeden zjazd", () => {
-    const first = Array.from({ length: 10 }, (_, index) =>
-      syntheticSample(index, {
-        lat: 51.05 + index * 0.0002,
-        altGps: 1000 - index * 2,
-        altBaro: 1000 - index * 2,
-      }),
-    );
-    const gap = 2 * 3600;
+  it("przerwa >= 120 s rozdziela aktywności zamiast scalać w jeden zjazd", () => {
+    const pairAcrossGap = (gapS: number) => {
+      const first = Array.from({ length: 10 }, (_, index) =>
+        syntheticSample(index, {
+          lat: 51.05 + index * 0.0002,
+          altGps: 1000 - index * 2,
+          altBaro: 1000 - index * 2,
+        }),
+      );
+      const secondStart = 9 + gapS; // przerwa liczona od ostatniej próbki pierwszej części
+      const second = Array.from({ length: 10 }, (_, index) =>
+        syntheticSample(secondStart + index, {
+          lat: 51.05 + (10 + index) * 0.0002,
+          altGps: 1000 - (10 + index) * 2,
+          altBaro: 1000 - (10 + index) * 2,
+        }),
+      );
+      return [...first, ...second];
+    };
+
+    expect(splitRuns(enrich(pairAcrossGap(119)))).toHaveLength(1);
+    expect(splitRuns(enrich(pairAcrossGap(120)))).toHaveLength(2);
+  });
+
+  it("przerwa >= 120 s nie wlicza dystansu przez lukę do zjazdu", () => {
+    const first = descent(10);
+    const gapStart = 30 * 60; // 30 min ukrytego postoju
+    const driftLat = 0.0005; // ~55 m dryfu GPS w miejscu postoju
+    const lastLat = 51.05 + 9 * 0.0002;
     const second = Array.from({ length: 10 }, (_, index) =>
-      syntheticSample(gap + index, {
-        lat: 51.05 + (10 + index) * 0.0002,
-        altGps: 1000 - index * 2,
-        altBaro: 1000 - index * 2,
+      syntheticSample(gapStart + index, {
+        lat: lastLat + driftLat + index * 0.0002,
+        speed: 20 + index,
+        altGps: 970 - index * 2,
+        altBaro: 1200 - index * 2,
       }),
     );
-    const runs = splitRuns(enrich([...first, ...second]));
+    const enriched = enrich([...first, ...second]);
+    const runs = splitRuns(enriched);
+
     expect(runs).toHaveLength(2);
+    expect(runs[1].samples[0].t).toBe(second[0].t);
+    // Dystans przez lukę zostaje w surowym distM (świadomy skok cumDistM),
+    // ale zjazd liczy dystans dopiero od swojego najwyższego punktu.
+    expect(runs[1].samples[0].distM).toBeGreaterThan(40);
+    expect(runs[1].distanceM).toBeCloseTo(
+      runs[1].samples.slice(1).reduce((sum, sample) => sum + sample.distM, 0),
+      3,
+    );
+  });
+});
+
+describe("enrich na granicy luki", () => {
+  it("resetuje fuzję wysokości i okna wygładzania po luce >= 120 s", () => {
+    const before = Array.from({ length: 5 }, (_, index) =>
+      syntheticSample(index, { lat: 51.05, speed: 30, altGps: 1000, altBaro: 1000 }),
+    );
+    const gapStart = 300;
+    const after = Array.from({ length: 5 }, (_, index) =>
+      syntheticSample(gapStart + index, {
+        lat: 51.05 + (index + 1) * 0.0001, // ~11 m na próbkę (okno nachylenia ~15 m)
+        speed: 10,
+        altGps: 850,
+        altBaro: 1300, // skok ciśnienia w trakcie postoju
+      }),
+    );
+    const enriched = enrich([...before, ...after]);
+    const firstAfter = enriched[before.length];
+
+    expect(firstAfter.altSm).toBeCloseTo(850, 0);
+    expect(firstAfter.speedSm).toBeCloseTo(10, 5);
+    expect(firstAfter.gradeSm).toBe(0);
   });
 });
 

@@ -197,6 +197,45 @@ test("a ride split by file rotation plus a stop file merges into exactly one run
   assert.equal(days[0].runs[0].endT, fileB[fileB.length - 1].t);
 });
 
+test("a hidden parking stop of 30 min splits the day into two runs without a gap artifact", () => {
+  const altitudeAt = (index: number) => 1000 - index * 2;
+  const latitudeAt = (index: number) => 51.05 + index * 0.0002;
+  const fileA = Array.from({ length: 10 }, (_, index) =>
+    mergeSample(index, altitudeAt(index), latitudeAt(index)),
+  ); // sekundy 0..9, zjazd do 982 m
+
+  // Ukryty plik postojowy nie trafia do PWA. Widoczny plik B zaczyna się po
+  // 30 min z dryfem GPS ~55 m, skokiem barometru i nową wysokością GPS.
+  const startB = 30 * 60;
+  const fileB = Array.from({ length: 10 }, (_, offset) =>
+    mergeSample(
+      startB + offset,
+      970 - offset * 2,
+      latitudeAt(9) + 0.0005 + offset * 0.0002,
+      { altBaro: 1200 - offset * 2 },
+    ),
+  );
+
+  const days = analyzeMergedSamples([
+    { file: "20260115_100000.csv", samples: fileA },
+    { file: "20260115_103000.csv", samples: fileB },
+  ]);
+
+  assert.equal(days.length, 1);
+  assert.equal(days[0].runs.length, 2, "postój >= 120 s tnie aktywność na osobne zjazdy");
+  const [first, second] = days[0].runs;
+  assert.equal(first.endT, fileA[fileA.length - 1].t);
+  assert.equal(second.startT, fileB[0].t);
+  assert.ok(second.samples[0].altSm < 980, "fuzja wysokości rusza od GPS po luce, bez mieszania baro");
+  assert.ok(second.samples[0].distM > 40, "distM przez lukę zostaje policzony (świadomy skok cumDistM)");
+
+  // Dystans zjazdów nie wlicza przeskoku GPS przez lukę.
+  for (const run of days[0].runs) {
+    const expected = run.samples.slice(1).reduce((sum, sample) => sum + sample.distM, 0);
+    assert.ok(Math.abs(run.distanceM - expected) < 1e-6);
+  }
+});
+
 test("samples sharing a timestamp but differing in data are all kept", () => {
   const first = mergeSample(5, 100, 51.0);
   const second = mergeSample(5, 100, 51.001, { gnssHdop: 0.5 });

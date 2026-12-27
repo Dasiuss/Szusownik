@@ -39,7 +39,7 @@ function record(id: string, startT: string, endT: string): Record<string, unknow
     startT,
     endT,
     distanceM: 1000,
-    analysisVersion: 2,
+    analysisVersion: 3,
     rawMaxSpeed: 90,
     rawMaxSampleIndex: 0,
     rawMaxQuality: { accelerationOk: true, gnssOk: true, shapeOk: true },

@@ -46,6 +46,7 @@
 #define SZ_BLE_NAME "Szusownik"
 #define SZ_CSV_HEADER "timestamp,lat,lon,speed,altitude_gps,heading,altitude_baro,gnss_fix_valid,gnss_fix_age_ms,gnss_satellites,gnss_satellites_age_ms,gnss_hdop,gnss_hdop_age_ms"
 #define SZ_CSV_META_SUFFIX ".meta"
+#define SZ_CSV_REST_SUFFIX ".rest"
 #define SZ_UUID_SVC "3f9a0001-7c4e-4b2a-9e11-000000000001"
 #define SZ_UUID_INFO "3f9a0002-7c4e-4b2a-9e11-000000000002"
 #define SZ_UUID_CTRL "3f9a0003-7c4e-4b2a-9e11-000000000003"

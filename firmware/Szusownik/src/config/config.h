@@ -6,7 +6,7 @@
 // docs/wymagania-ESP.md, docs/ble-transfer.md, docs/jakosc-danych.md.
 
 #define SZ_FW_VERSION "1.9.0-hud-espnow"
-// SZ_WIRE_PROTO, SZ_CSV_HEADER i SZ_CSV_META_SUFFIX są w protocol.h.
+// SZ_WIRE_PROTO, SZ_CSV_HEADER, SZ_CSV_META_SUFFIX i SZ_CSV_REST_SUFFIX są w protocol.h.
 
 // Nazwa reklamowana po BLE — per sztuka, nadawana przy kompilacji przez
 // SZ_DEVICE_NAME (domyślnie nazwa z protokołu, SZ_BLE_NAME). Buduj skryptem:
@@ -38,9 +38,12 @@ static const float SZ_HYST_KMH = 3.0f;
 // z postoju (bezwartościowy). Ponowne uzbrojenie rolki dopiero po prędkości
 // > SZ_ROLL_REARM_ABOVE_KMH przez SZ_ROLL_HOLD_MS, więc jeden postój = jedna
 // rolka (bez mnożenia plików); ruch < SZ_ROLL_REARM_ABOVE_KMH nie jest chroniony.
+// Jeśli od rolki przez SZ_ROLL_STOP_CONFIRM_MS (120 s) ruch nie wróci, plik
+// kandydata dostaje trwały znacznik `.rest` (nigdy `.meta`) i nie trafia do PWA.
 #define SZ_ROLL_STOP_BELOW_KMH 0.3f
 #define SZ_ROLL_REARM_ABOVE_KMH 5.0f
 #define SZ_ROLL_HOLD_MS 3000UL
+#define SZ_ROLL_STOP_CONFIRM_MS 120000UL
 
 // Monitoring zdrowia urzadzenia (modul Health). MVP: termika SoC.
 // ESP32-S3 NIE ma sprzetowego zabezpieczenia termicznego, wiec ochrona jest

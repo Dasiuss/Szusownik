@@ -146,7 +146,11 @@ ustalić przed implementacją (`docs/supabase.md`).
   pliki są usuwane FIFO dopiero po spadku wolnego miejsca poniżej minimum.
 - **Pliki z jazdą znaczone `.meta`**: plik `<nazwa>.csv.meta` powstaje po
   potwierdzonym ruchu; bez niego CSV jest „postojowy" i nie trafia na listę
-  pobierania, więc PWA nie widzi śmieci z postoju.
+  pobierania, więc PWA nie widzi śmieci z postoju. Postój trwający co najmniej
+  120 s (licząc od rolki lub otwarcia pierwszego pliku) dostaje trwały znacznik
+  `.rest`, nigdy `.meta`; powrót ruchu zamyka go i otwiera świeży plik jazdy.
+  PWA traktuje lukę >= 120 s jako twardą granicę aktywności i resetuje fuzję
+  wysokości oraz okna wygładzania.
 - **Transfer BLE** do PWA (Chrome/Web Bluetooth), chunkowany.
 - Dane urządzenia są przechowywane i analizowane lokalnie w PWA. Opcjonalne
   logowanie i udostępnianie ostatniej pozycji grupie na Mapie to obecna,

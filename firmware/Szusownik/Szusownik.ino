@@ -172,8 +172,10 @@ void loop() {
   // zasilania). Wołane co iterację (na millis), nie tylko na nowej próbce.
   storage.updateFileRotation(kmh, fix);
   // .meta po potwierdzonym ruchu: bez niego plik jest uznawany za postojowy
-  // i nie trafia do listy pobierania (PWA go nie widzi).
+  // i nie trafia do listy pobierania (PWA go nie widzi). Po 120 s bez ruchu
+  // kandydat dostaje trwały znacznik .rest i nigdy nie stanie się plikiem jazdy.
   storage.ensureMeta();
+  storage.ensureRest();
 
   // Zapis na nadejście nowej próbki GNSS (commit RMC), nie na zegarze pętli.
   // Gwarantuje 1 wiersz = 1 pomiar i brak duplikatów przy dudnieniu zegarów.

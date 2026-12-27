@@ -36,7 +36,7 @@ export interface PeakQuality {
   shapeOk: boolean;
 }
 
-export const QUALITY_ANALYSIS_VERSION = 2;
+export const QUALITY_ANALYSIS_VERSION = 3;
 
 const PEAK_WINDOW_MS = 1000;
 const MAX_POSITIVE_ACCELERATION_MPS2 = 9.81;
@@ -51,6 +51,15 @@ const HUBER_CONVERGENCE_KMH = 1e-4;
 const HUBER_MIN_SCALE_KMH = 0.1;
 
 const ALT_TAU_S = 10; // stała czasowa dosuwania baro do GPS (filtr komplementarny)
+// Luka >= 120 s to twarda granica: ukryty postój z firmware (min. 120 s) oraz
+// każda dłuższa utrata danych. Nie mieszamy przez nią wysokości ani okien
+// wygładzania i tniemy na pierwszej próbce po luce.
+const MAX_SAMPLE_GAP_S = 120;
+
+function isGap(previous: Sample, current: Sample): boolean {
+  const dt = (Date.parse(current.t) - Date.parse(previous.t)) / 1000;
+  return !(dt >= 0 && dt < MAX_SAMPLE_GAP_S);
+}
 
 /**
  * Filtr komplementarny wysokości: barometr daje precyzyjny kształt (zmiany),
@@ -66,12 +75,12 @@ function fuseAltitude(samples: Sample[]): number[] {
   for (let i = 1; i < samples.length; i++) {
     const dt = (Date.parse(samples[i].t) - Date.parse(samples[i - 1].t)) / 1000;
     const baroStep = samples[i].altBaro - samples[i - 1].altBaro;
-    if (!(dt > 0)) {
+    if (!Number.isFinite(dt) || dt < 0 || dt >= MAX_SAMPLE_GAP_S) {
+      fused = samples[i].altGps; // luka >= 120 s — reset do GPS (ciśnienie mogło się zmienić)
+    } else if (dt === 0) {
       // Ten sam znacznik czasu (np. >1 Hz przy sekundowej rozdzielczości):
       // nie znamy odstępu, więc propagujemy barometr bez korekty GPS (nie reset).
       fused = fused + baroStep;
-    } else if (dt >= 3600) {
-      fused = samples[i].altGps; // długa przerwa w danych — reset do GPS
     } else {
       const alpha = ALT_TAU_S / (ALT_TAU_S + dt);
       fused = alpha * (fused + baroStep) + (1 - alpha) * samples[i].altGps;
@@ -91,9 +100,25 @@ export function enrich(samples: Sample[]): EnrichedSample[] {
     distM[i] = d < 200 ? d : 0; // odrzuć skoki (tunel / zgubiony fix)
     cum[i] = cum[i - 1] + distM[i];
   }
-  const altSm = movingAvg(fuseAltitude(samples), 5);
-  const speedSm = movingAvg(samples.map((s) => s.speed), 3);
-  const gradeSm = movingAvg(gradeDeg(altSm, cum, 15), 3);
+  const fused = fuseAltitude(samples);
+  const altSm = new Array<number>(samples.length).fill(0);
+  const speedSm = new Array<number>(samples.length).fill(0);
+  const gradeSm = new Array<number>(samples.length).fill(0);
+  let start = 0;
+  for (let end = 1; end <= samples.length; end++) {
+    if (end < samples.length && !isGap(samples[end - 1], samples[end])) continue;
+    // Osobne okna per odcinek ciągły: próbki sprzed luki >= 120 s nie mogą
+    // wpływać na wysokość, prędkość ani nachylenie po luce.
+    const alt = movingAvg(fused.slice(start, end), 5);
+    const speed = movingAvg(samples.slice(start, end).map((s) => s.speed), 3);
+    const grade = movingAvg(gradeDeg(alt, cum.slice(start, end), 15), 3);
+    for (let i = start; i < end; i++) {
+      altSm[i] = alt[i - start];
+      speedSm[i] = speed[i - start];
+      gradeSm[i] = grade[i - start];
+    }
+    start = end;
+  }
   return samples.map((s, i) => ({
     ...s,
     distM: distM[i],
@@ -378,7 +403,6 @@ function analyzePeak(samples: Sample[]): Pick<Run,
 }
 
 const REVERSAL_THRESHOLD_M = 5; // T: minimalny zwrot wysokości w ZigZagu
-const MAX_SAMPLE_GAP_S = 3600; // przerwa >= 1 h = twarda granica aktywności
 
 interface AltitudePivot {
   index: number;
@@ -387,7 +411,7 @@ interface AltitudePivot {
 
 /**
  * Zwroty wysokości (ZigZag): histereza T sprawia, że pojedyncze zaszumione
- * próbki nie zmieniają stanu, a przerwa >= 1 h zamyka bieżący zwrot i startuje
+ * próbki nie zmieniają stanu, a przerwa >= 120 s zamyka bieżący zwrot i startuje
  * śledzenie od nowa, żeby zjazd nie przeskoczył przez lukę w danych.
  */
 function findAltitudePivots(enriched: EnrichedSample[], thresholdM: number): AltitudePivot[] {
@@ -398,8 +422,7 @@ function findAltitudePivots(enriched: EnrichedSample[], thresholdM: number): Alt
   let highest = 0;
   let lowest = 0;
   for (let i = 1; i < enriched.length; i++) {
-    const dt = (Date.parse(enriched[i].t) - Date.parse(enriched[i - 1].t)) / 1000;
-    if (dt < 0 || dt >= MAX_SAMPLE_GAP_S) {
+    if (isGap(enriched[i - 1], enriched[i])) {
       // Twarda granica: cięcie na pierwszej próbce po przerwie, żeby zjazd
       // nie przeszedł przez lukę w danych.
       pivots.push({ index: i, kind: "valley" });
@@ -408,6 +431,7 @@ function findAltitudePivots(enriched: EnrichedSample[], thresholdM: number): Alt
       lowest = i;
       continue;
     }
+    const dt = (Date.parse(enriched[i].t) - Date.parse(enriched[i - 1].t)) / 1000;
     if (dt === 0) continue;
 
     const altitude = altAt(i);
@@ -466,7 +490,7 @@ function runSegments(enriched: EnrichedSample[], pivots: AltitudePivot[]): Array
  * schodzącej (od najwyższego punktu segmentu w dół). Zwroty wykrywane są progiem
  * działającym jak histereza, więc zaszumione próbki nie rozbijają zjazdu, a wynik
  * nie zależy od częstotliwości próbkowania (liczy się tylko `altSm`). Przerwa
- * >= 1 h zamyka odcinek, a ślad bez żadnego zwrotu >= T to jeden zjazd.
+ * >= 120 s zamyka odcinek, a ślad bez żadnego zwrotu >= T to jeden zjazd.
  */
 export function splitRuns(enriched: EnrichedSample[], reversalM = REVERSAL_THRESHOLD_M): Run[] {
   const segments = runSegments(enriched, findAltitudePivots(enriched, reversalM));

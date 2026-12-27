@@ -52,7 +52,7 @@ function record(id: string, startT: string, endT: string, sequence: Array<{ key:
     startT,
     endT,
     distanceM: 1200,
-    analysisVersion: 2,
+    analysisVersion: 3,
     rawMaxSpeed: 90,
     rawMaxSampleIndex: 0,
     rawMaxQuality: { accelerationOk: true, gnssOk: true, shapeOk: true },

@@ -159,9 +159,10 @@ Aktualny kontrakt urządzenia:
 4. nie tworzyć osobnego pliku na każdy podjazd/zjazd. PWA scala próbki z plików
    i sama tnie wspólną oś czasu na zjazdy;
 5. listować tylko pliki CSV z towarzyszącym `.meta` (potwierdzony ruch);
-   nieukończone pliki postojowe zostają na karcie, ale są ukryte przed PWA;
-6. usuwać najstarsze CSV wraz z `.meta` przez FIFO dopiero wtedy, gdy wolne
-   miejsce spadnie poniżej wymaganego minimum.
+   pliki postojowe (w tym potwierdzone postoje >= 120 s ze znacznikiem `.rest`)
+   zostają na karcie, ale są ukryte przed PWA;
+6. usuwać najstarsze CSV wraz z `.meta` i `.rest` przez FIFO dopiero wtedy, gdy
+   wolne miejsce spadnie poniżej wymaganego minimum.
 
 ### Przetwarzanie zjazdów
 

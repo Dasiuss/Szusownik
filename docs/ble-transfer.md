@@ -402,8 +402,10 @@ Decyzje względem pierwotnej granicy funkcjonalnej:
   wysyła — nie udajemy awarii łącza.
 - **Widoczność plików przez `.meta`** (2026-09-26): `countCsv`/`listCsv` listują
   wyłącznie CSV z plikiem towarzyszącym `<nazwa>.csv.meta`, który powstaje po
-  potwierdzonym ruchu (`docs/wymagania-ESP.md` §7). Pliki postojowe są ukryte, więc
-  PWA ich nie pobiera; `INFO.fileCount` również liczy tylko widoczne pliki.
+  potwierdzonym ruchu (`docs/wymagania-ESP.md` §7). Pliki postojowe, w tym
+  potwierdzone postoje ze znacznikiem `.rest` po 120 s bez uzbrojenia, są ukryte,
+  więc PWA ich nie pobiera; `INFO.fileCount` również liczy tylko widoczne pliki.
+  `.rest` nie jest nigdy listowany ani pobierany.
 - **Kolejka ponowień po nazwie + trwały kursor** (2026-09-26): PWA trzyma
   `pendingFiles` (błędy przejściowe) i `meta.syncCursor` = największa rozwiązana
   nazwa. Sync = `ROTATE` → kolejka (`pendingFiles` ∪ nowe z `LIST:<kursor>`) →

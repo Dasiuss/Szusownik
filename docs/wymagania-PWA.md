@@ -164,12 +164,20 @@ Prezentacja i analiza przejazdów: **dzień → zjazdy → wykresy**. Aplikacja 
   rotacją pliku (przerwa rzędu sekund) składa się z powrotem w **jeden** zjazd,
   a małe pliki „postojowe" nie tworzą osobnych zjazdów. `cumDistM`/`distM` są
   liczone po scaleniu, nigdy przez sklejanie już wzbogaconych próbek z plików.
+- **Twarda granica luki >= 120 s:** ukryty postój (min. 120 s w firmware) nie
+  trafia do PWA, więc między widocznymi plikami zostaje luka. Taka luka (oraz
+  każda dłuższa utrata danych) tnie aktywność na pierwszej próbce po luce i
+  resetuje filtr wysokości do GPS (barometr mógł się zmienić przez postój).
+  Okna wygładzania wysokości/prędkości/nachylenia startują po luce od nowa.
+  `distM`/`cumDistM` liczą odcinek między próbkami przez lukę normalnie (świadomy
+  skok na wykresie dnia), ale dystans zjazdu startuje od najwyższego punktu
+  nowego segmentu, więc ten przeskok nie wchodzi do `distanceM` ani „dystansu w dół".
 - **Reguła cięcia (ZigZag z histerezą):** podejścia (wyciągi) o wysokości **>= 5 m**
   wykrywamy jako zwroty histerezą, ale cięcie robimy **jedno, na dołku** (początku
   podejścia). Dzięki temu „Zjazd X" = **wyciąg + zjazd**, a odcinki są ciągłe i
   pokrywają cały ślad (brak luk na wykresie). Próg działa jak histereza, więc
   pojedyncze zaszumione próbki (nawet 10 Hz) nie rozbijają zjazdu, a wynik nie
-  zależy od częstotliwości próbkowania. Przerwa w danych >= 1 h zamyka odcinek
+  zależy od częstotliwości próbkowania. Przerwa w danych >= 120 s zamyka odcinek
   (zjazd nie przechodzi przez lukę). Gdy ślad nie ma żadnego podejścia >= 5 m,
   zwracamy jeden zjazd na całości.
 - **Stabilny identyfikator zjazdu:** `${dayKey}::${startT}`. Etykiety użytkownika i
@@ -207,10 +215,13 @@ Przyjęte wartości domyślne (konfigurowalne):
 - **Wysokość (fuzja baro+GPS):** filtr komplementarny — barometr daje kształt (zmiany),
   GPS powoli kotwiczy wartość absolutną. Stała czasowa `tau = 10 s`, waga liczona
   z rzeczywistego odstępu czasu próbek (`alpha = tau/(tau+dt)`), więc działa przy
-  zmiennym tempie 0,5–10 Hz. Wynik dodatkowo wygładzany średnią ruchomą (okno ~5 próbek).
+  zmiennym tempie 0,5–10 Hz. Po luce >= 120 s filtr resetuje się do wysokości GPS.
+  Wynik dodatkowo wygładzany średnią ruchomą (okno ~5 próbek), liczoną osobno w
+  każdym ciągłym odcinku między lukami.
 - **Nachylenie:** liczone na oknie ~15 m skumulowanego dystansu; wynik dodatkowo wygładzony
-  średnią ruchomą (okno ~3 próbek).
-- **Prędkość:** średnia ruchoma, okno ~3 próbek (redukuje pojedyncze skoki, zachowując max).
+  średnią ruchomą (okno ~3 próbek). Okno nie przekracza luki >= 120 s.
+- **Prędkość:** średnia ruchoma, okno ~3 próbek (redukuje pojedyncze skoki, zachowując max),
+  liczona od nowa po luce >= 120 s.
 
 Dostrojenie parametrów nastąpi po nagraniu prawdziwej jazdy na stoku (roadmapa) —
 na nagraniach z auta defaulty wystarczą.
@@ -231,8 +242,9 @@ na nagraniach z auta defaulty wystarczą.
 - Rozmiar do walidacji bierze się z urządzenia (`STATUS done raw=..`), nie z
   listy — ponowienie po nazwie nie potrzebuje metadanych.
 - **Pliki postojowe są niewidoczne**: firmware listuje wyłącznie CSV z plikiem
-  towarzyszącym `.meta` (patrz `docs/wymagania-ESP.md` §7), więc PWA nigdy nie widzi
-  ani nie próbuje pobierać plików bez jazdy. Zero błędów i ponowień dla śmieci.
+  towarzyszącym `.meta` (patrz `docs/wymagania-ESP.md` §7), a znaczniki `.rest`
+  potwierdzonych postojów są ignorowane, więc PWA nigdy nie widzi ani nie próbuje
+  pobierać plików bez jazdy. Zero błędów i ponowień dla śmieci.
 - **Klasyfikacja błędów pobierania.** Trwałe uszkodzenie danych (niezgodny
   rozmiar/CRC, zły nagłówek, brak próbek) oraz zniknięcie pliku z karty
   (`STATUS err:open`) zapisujemy w `ignoredFiles` i **nie ponawiamy**; użytkownik
