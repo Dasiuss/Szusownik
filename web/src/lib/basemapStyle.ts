@@ -25,6 +25,9 @@ export const CONTOUR_LINES_LAYER_ID = "contour-lines";
 // Ustalone w prototypie: cieniowanie 45%.
 const HILLSHADE_EXAGGERATION = 0.675;
 
+// Wysokości w widoku 3D: 0.6 podniesione o 20%.
+const TERRAIN_EXAGGERATION = 0.72;
+
 const DEM_ATTRIBUTION =
   "Teren: Mapzen/Joerd, EU-DEM (Copernicus), © offene Daten Österreichs (DGM Österreich), SRTM/USGS";
 
@@ -136,7 +139,7 @@ export function buildMapStyle(options: Partial<MapStyleOptions> = {}): StyleSpec
     sprite: SPRITE,
     sources,
     layers,
-    ...(terrain ? { terrain: { source: "dem", exaggeration: 0.6 } } : {}),
+    ...(terrain ? { terrain: { source: "dem", exaggeration: TERRAIN_EXAGGERATION } } : {}),
     sky: {
       "sky-color": "#a5d6f5",
       "horizon-color": "#f0f6fa",

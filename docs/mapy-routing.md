@@ -98,10 +98,10 @@ atrybucją (m.in. Austria DGM, EU-DEM, SRTM/USGS).
 
 Konfiguracja referencyjna:
 
-- zapasowy środek kamery `[10.3215, 46.968]` i zoom `13` (desktop) / `12` (telefon, breakpoint `768px`) przed wczytaniem tras;
+- zapasowy środek kamery `[10.3215, 46.968]` i zoom `15` (desktop) / `14` (telefon, breakpoint `768px`) przed wczytaniem tras;
 - domyślny obrót: bearing `180` (południe u góry) — parkingi w wiosce są na dole ekranu, a trasy i wyciągi prowadzą w górę ekranu;
-- domyślny widok po wczytaniu tras i wyciągów: `fitBounds` do geometrii tras, wyciągów **i parkingów** (padding `48`, maxZoom `14`), z zachowaniem pitch `40` i bearing `180`;
-- max pitch `85`, max zoom `19`, terrain exaggeration `0.6`;
+- domyślny widok po wczytaniu tras i wyciągów: `fitBounds` do geometrii tras, wyciągów **i parkingów** (padding `48`, maxZoom `14`), a potem przybliżenie o 2 poziomy (`setZoom(getZoom() + 2)`), z zachowaniem pitch `40` i bearing `180`;
+- max pitch `85`, max zoom `19`, terrain exaggeration `0.72`;
 - `ScaleControl` w lewym dolnym rogu; bez klikalnego zoomu i kompasu;
 - sześć znaczników parkingów przy dolnych stacjach kolejek (`32x42`, kolor `#0b3d66`, litera `P`) — patrz §9;
 - sky/fog: `#a5d6f5`, `#f0f6fa`, `#e8eef2`;
