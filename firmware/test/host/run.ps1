@@ -6,10 +6,15 @@
 # Build jest PRZYROSTOWY: Catch2 prekompilowany raz, a każdy plik .cpp kompilowany
 # do .o tylko gdy jest nowszy niż źródło lub którykolwiek nagłówek. Kolejne
 # uruchomienia bez zmian tylko linkują (szybko). Wymaga kompilatora C++ (MinGW-w64).
+#
+# Zestawy "*-device" kompilują prawdziwe moduły sprzętowe z src/ na atrapach
+# z fakes/ (karta SD, UART, BLE, ESP-NOW, NVS, zegar). Test GNSS używa biblioteki
+# TinyGPSPlus z katalogu bibliotek Arduino, tej samej co build firmware.
 
 param(
   [string]$Filter = "",
-  [ValidateSet("both", "szusownik", "hudrekaw")][string]$Binaries = "both"
+  [ValidateSet("all", "szusownik", "szusownik-device", "hudrekaw", "hudrekaw-device")]
+  [string]$Binaries = "all"
 )
 
 $ErrorActionPreference = "Stop"
@@ -56,7 +61,8 @@ function Get-Catch2Object([string]$objDir) {
   return $obj
 }
 
-function Build-And-Run([string]$name, [string]$includeRoot, [string[]]$coreSources, [string[]]$testSources) {
+function Build-And-Run([string]$name, [string]$includeRoot, [string[]]$coreSources, [string[]]$testSources,
+                       [string[]]$extraFlags = @(), [string[]]$extraHeaderDirs = @()) {
   $objDir = Join-Path $buildRoot $name
   New-Item -ItemType Directory -Force -Path $objDir | Out-Null
   $catchObj = Get-Catch2Object $buildRoot
@@ -64,6 +70,7 @@ function Build-And-Run([string]$name, [string]$includeRoot, [string[]]$coreSourc
   # Nagłówki projektu + third_party: nowszy niż .o => konserwatywna rekompilacja.
   $headerStamp = Newest-WriteTime @(
     (Get-ChildItem $includeRoot -Recurse -Filter *.h -ErrorAction SilentlyContinue | ForEach-Object FullName) +
+    ($extraHeaderDirs | ForEach-Object { Get-ChildItem $_ -Recurse -Filter *.h -ErrorAction SilentlyContinue } | ForEach-Object FullName) +
     (Get-ChildItem $thirdParty -Recurse -Filter *.h -ErrorAction SilentlyContinue | ForEach-Object FullName)
   )
 
@@ -78,7 +85,11 @@ function Build-And-Run([string]$name, [string]$includeRoot, [string[]]$coreSourc
       $objects += $obj
       continue
     }
-    & $gpp -std=c++17 -O2 -Wall -I $includeRoot -I $thirdParty -c $src -o $obj
+    if ($src -like "*.c") {
+      & $gpp -x c -O2 -w -DMINIZ_NO_INFLATE_APIS -DMINIZ_NO_ARCHIVE_APIS -c $src -o $obj
+    } else {
+      & $gpp -std=c++17 -O2 -Wall @extraFlags -I $includeRoot -I $thirdParty -c $src -o $obj
+    }
     if ($LASTEXITCODE -ne 0) { throw "Kompilacja $src nie powiodla sie (exit $LASTEXITCODE)" }
     $objects += $obj
     $rebuilt++
@@ -100,18 +111,45 @@ function Build-And-Run([string]$name, [string]$includeRoot, [string[]]$coreSourc
   }
 }
 
+function Find-TinyGps {
+  $dir = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "Arduino/libraries/TinyGPSPlus/src"
+  if (Test-Path (Join-Path $dir "TinyGPS++.cpp")) { return $dir }
+  throw "Brak biblioteki TinyGPSPlus. Zainstaluj: arduino-cli lib install TinyGPSPlus"
+}
+
 $gpp = Find-Gpp
+$fakes = Join-Path $here "fakes"
 Write-Host "[host] g++: $gpp"
 
-if ($Binaries -in @("both", "szusownik")) {
+if ($Binaries -in @("all", "szusownik")) {
   $szusownikCore = @(Get-ChildItem (Join-Path $srcSzusownik "core") -Filter "*.cpp" | ForEach-Object FullName)
   $szusownikTests = @(Get-ChildItem $here -Filter "test_*.cpp" | ForEach-Object FullName)
   Build-And-Run "host_tests_szusownik" $srcSzusownik $szusownikCore $szusownikTests
 }
 
-if ($Binaries -in @("both", "hudrekaw")) {
+if ($Binaries -in @("all", "hudrekaw")) {
   $hudRekawTestDir = Join-Path $here "hudrekaw"
   $hudRekawCore = @(Get-ChildItem (Join-Path $srcHudRekaw "core") -Filter "*.cpp" | ForEach-Object FullName)
   $hudRekawTests = @(Get-ChildItem $hudRekawTestDir -Filter "test_*.cpp" | ForEach-Object FullName)
   Build-And-Run "host_tests_hudrekaw" $srcHudRekaw $hudRekawCore $hudRekawTests
+}
+
+if ($Binaries -in @("all", "szusownik-device")) {
+  $tinyGps = Find-TinyGps
+  $deviceSources = @(Get-ChildItem (Join-Path $srcSzusownik "core") -Filter "*.cpp" | ForEach-Object FullName) + @(
+    "storage/storage.cpp", "gnss/gnss.cpp", "ble/ble.cpp", "audio/audio.cpp", "link/hud_link.cpp",
+    "miniz/miniz.c", "miniz/miniz_tdef.c" | ForEach-Object { Join-Path $srcSzusownik $_ }
+  ) + (Join-Path $tinyGps "TinyGPS++.cpp")
+  $deviceTests = @(Get-ChildItem (Join-Path $here "device") -Filter "test_*.cpp" | ForEach-Object FullName)
+  Build-And-Run "host_tests_szusownik_device" $srcSzusownik $deviceSources $deviceTests `
+    @("-DARDUINO=10819", "-DSZ_HOST_TEST", "-I", $fakes, "-isystem", $tinyGps) `
+    @($fakes, (Join-Path $here "device"))
+}
+
+if ($Binaries -in @("all", "hudrekaw-device")) {
+  $hudDeviceSources = @(Get-ChildItem (Join-Path $srcHudRekaw "core") -Filter "*.cpp" | ForEach-Object FullName) +
+    (Join-Path $srcHudRekaw "link/link.cpp")
+  $hudDeviceTests = @(Get-ChildItem (Join-Path $here "device_hudrekaw") -Filter "test_*.cpp" | ForEach-Object FullName)
+  Build-And-Run "host_tests_hudrekaw_device" $srcHudRekaw $hudDeviceSources $hudDeviceTests `
+    @("-DARDUINO=10819", "-DSZ_HOST_TEST", "-I", $fakes) @($fakes)
 }

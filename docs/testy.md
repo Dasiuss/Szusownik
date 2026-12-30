@@ -20,10 +20,12 @@ buzzera znajduje się w [ręcznym odbiorze sprzętowym Szusownika](#reczny-odbio
 | Warstwa | Gdzie | Runner | Co pokrywa |
 |---|---|---|---|
 | Unit | `web/src/lib/*.test.ts` | Vitest (node) | csv, geo, runs, globalny rekord PWA, mapData, mapRouting, routeMatching, traceMap, routeTransfer (kod trasy), czyste helpery BLE |
-| Integracja | `web/src/lib/*.integration.test.ts` | Vitest + `fake-indexeddb` | `SzusownikBle` z symulatorem urządzenia, zapis do IndexedDB, materializacja zjazdów, globalny rekord i jego sync, etykiety/tombstone'y, wysyłka trasy |
+| Integracja | `web/src/lib/*.integration.test.ts` | Vitest + `fake-indexeddb` | `SzusownikBle` z symulatorem urządzenia, zapis do IndexedDB, materializacja zjazdów, globalny rekord i jego sync, etykiety/tombstone'y, wysyłka trasy, urządzenie odpowiadające z opóźnieniem |
+| Regresja terenowa | `web/src/lib/fieldRecordings.test.ts` | Vitest | wszystkie nagrania Blue i Red: liczba próbek, zjazdów, dystans i potwierdzone maksima na dzień |
 | Kontrakt | `web/src/lib/protocol.test.ts`, `hudProtocol.test.ts`, `routeProtocol.test.ts` | Vitest | zgodność wygenerowanych plików z `protocol/ble-file-v1.json`, `hud-espnow-v1.json`, `route-v1.json` |
-| E2E UI | `web/e2e/*.spec.ts` | Playwright (Chromium) | boot z demo, sync z symulatorem (także połączenie bez nowych plików), widoki, rename/delete, render mapy na lokalnym snapshocie i mini-mapa na danych testowych (bez zapytań do Overpass w runtime) |
+| E2E UI | `web/e2e/*.spec.ts` | Playwright (Chromium) | boot z demo, sync z symulatorem (także połączenie bez nowych plików), sterowanie urządzeniem (`device.spec.ts`: zerwane łącze, zła suma kontrolna, wysyłka trasy, ustawienia, parowanie), widoki, rename/delete, render mapy na lokalnym snapshocie i mini-mapa na danych testowych (bez zapytań do Overpass w runtime) |
 | Host firmware | `firmware/test/host/test_*.cpp`, `firmware/test/host/hudrekaw/test_*.cpp` | Catch2 + g++ | czysta logika `Szusownik/src/core/` + `HudRekaw/src/core/`, próg/histereza rekordu i jego stan SD, melodyjka, CRC32 z goldenem z urządzenia + golden bloba trasy |
+| Host firmware, moduły sprzętowe | `firmware/test/host/device/`, `device_hudrekaw/` | Catch2 + g++ | prawdziwe `storage.cpp`, `gnss.cpp`, `ble.cpp`, `audio.cpp`, `hud_link.cpp` (Szusownik) i `link.cpp` (HudRekaw) na atrapach z `fakes/` |
 
 ## PWA — komendy (katalog `web/`)
 
@@ -46,9 +48,12 @@ headless — testy wstrzykują symulator przez `addInitScript` (`web/e2e/device.
 winget install BrechtSanders.WinLibs.POSIX.UCRT
 # Wszystkie testy (build przyrostowy; Catch2 prekompilowany raz):
 powershell -ExecutionPolicy Bypass -File firmware/test/host/run.ps1
+# Raz: biblioteka GNSS używana przez testy modułów sprzętowych (ta sama co w firmware)
+arduino-cli lib install TinyGPSPlus
 # Tylko pasujące testy albo jedna binarka (szybka pętla):
 powershell -ExecutionPolicy Bypass -File firmware/test/host/run.ps1 -Filter "run_tracker*"
 powershell -ExecutionPolicy Bypass -File firmware/test/host/run.ps1 -Binaries szusownik
+# Pozostałe zestawy: szusownik-device, hudrekaw, hudrekaw-device
 ```
 
 Build jest **przyrostowy**: każdy `.cpp` trafia do `.o` w
@@ -65,18 +70,47 @@ formatowanie HUD (`hud_format`), globalny rekord z histerezą/cooldownem i forma
 stanu SD oraz logika trasy (dekod bloba, indeks odcinka,
 dotarcie, linia kroków); a po stronie odbiorcy dekodowanie pakietów, dekod trasy,
 matematyka mapy (projekcja/fisheye, kolory, labele) oraz format TOT / godziny / czasu zjazdu. `src/` deleguje do `core/`, a
-testy hostowe linkują tylko `core/` + `src/ble/crc32.h`. `run.ps1` buduje dwa
-binaria (`host_tests_szusownik`, `host_tests_hudrekaw`). Test CRC32 porównuje
+zestawy `szusownik` i `hudrekaw` linkują tylko `core/` + `src/ble/crc32.h`. Test CRC32 porównuje
 realne nagranie `test data/20260926_181420.csv` z goldenem z urządzenia
 (`crc=CF1B7DB8`, `raw=216651`).
 
 Kompilacja firmware nadal przez `arduino-cli` (sketch `firmware/Szusownik`);
 `firmware/test/host/` nie jest częścią sketcha, więc nie trafia do builda.
 
+### Moduły sprzętowe na atrapach
+
+Zestawy `szusownik-device` i `hudrekaw-device` kompilują niezmienione moduły z
+`src/` na atrapach z `firmware/test/host/fakes/`: karta SD w pamięci (pojemność,
+błędy otwarcia/zapisu/odczytu, cicha utrata zapisu), UART z symulatorem u-blox,
+NimBLE, ESP-NOW, NVS i zegar sterowany przez test. Test BLE gra rolę telefonu i
+rozpakowuje strumień własnym dekompresorem (`device/inflate.h`). HudRekaw
+kompiluje się ze zmyślonymi sieciami (`fakes/host_secrets.h`), nigdy z prawdziwym
+`secrets.h`.
+
+Atrapa potwierdza logikę modułu, nie sprzęt: zasięg i przepustowość radia,
+czasy karty SD, praca dwóch rdzeni i callbacki przerywające pętlę główną zostają
+w ręcznym odbiorze. Bez testów automatycznych są render OLED/TFT, OTA i
+`Szusownik.ino` / `HudRekaw.ino`.
+
+## Znane problemy zapisane jako testy
+
+Te testy opisują poprawne zachowanie, którego kod jeszcze nie ma. Są oznaczone
+jako oczekiwane niepowodzenie (`[!shouldfail]`, `it.fails`, `test.fail`), więc
+zestaw jest zielony, a po naprawie czerwienieje i przypomina o zdjęciu znacznika.
+
+| Problem | Test |
+|---|---|
+| Po zerwaniu łącza w trakcie pobierania ponowne „Pobierz dane" nie działa do 120 s | `web/e2e/device.spec.ts` |
+| Trasa odrzucona przez urządzenie (`route err`) wygląda na wysłaną | `web/e2e/device.spec.ts` |
+| Suwak ustawień cofa się, gdy urządzenie odpowiada wolniej niż po 50 ms | `web/e2e/device.spec.ts`, `web/src/lib/ble.integration.test.ts` |
+| Milczący odbiornik GNSS zatrzymuje pętlę główną na 16 s przy każdej próbie konfiguracji | `device/test_gnss.cpp` |
+| Zmiana częstotliwości GNSS gubi pomiary, gdy potwierdzenie przychodzi po kilku epokach | `device/test_gnss.cpp` |
+| Uszkodzona trasa kasuje poprzednią na HudRekaw | `device_hudrekaw/test_link.cpp` |
+
 ## Ręczny odbiór sprzętowy Szusownika
 
-Testy hostowe sprawdzają czyste algorytmy, ale nie render OLED, rzeczywisty
-pomiar GNSS, kartę SD ani radio/LEDC. Poniższa procedura służy do odbioru
+Testy hostowe sprawdzają algorytmy i logikę modułów na atrapach, ale nie render
+OLED, rzeczywisty pomiar GNSS, prawdziwą kartę SD ani radio/LEDC. Poniższa procedura służy do odbioru
 bieżącego firmware na urządzeniu. Nie zmienia progów rolki ani ustawień buzzera.
 
 ### Przygotowanie
@@ -153,6 +187,15 @@ bieżącego firmware na urządzeniu. Nie zmienia progów rolki ani ustawień buz
    buzzerem albo nie ma co najmniej 5 s wspólnego okna, test współbieżności jest
    **nierozstrzygnięty** — przygotuj większą kolejkę plików i powtórz; nie
    zaliczaj go na podstawie samego sukcesu BLE.
+
+5. **Awaria karty.** Uruchom urządzenie bez karty SD: oba layouty mają pokazać
+   komunikat o awarii (`docs/hud-display.md` §3.4). Włóż kartę i zrestartuj:
+   komunikat znika. Następnie wyjmij kartę w trakcie zapisu z fixem: komunikat ma
+   się pojawić najpóźniej po ok. 10 s.
+6. **Pełna karta.** Na karcie testowej z kopią nagrań (nie na jedynej kopii)
+   zostaw mniej niż 4 MiB wolnego miejsca i uruchom zapis. W logu ma się pojawić
+   `SD FIFO skasowano najstarsze nagrania`, z karty znikają najstarsze CSV wraz
+   ze znacznikami, a nowe nagranie powstaje i nie ma komunikatu o awarii.
 
 ### Co zapisać z próby
 

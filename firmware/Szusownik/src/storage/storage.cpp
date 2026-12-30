@@ -4,6 +4,7 @@
 #include "../config/log.h"
 #include "../core/csv_line.h"
 #include "../core/meta_name.h"
+#include "../core/sd_cleanup.h"
 #include <dirent.h>
 #include <sys/stat.h>
 #include <SPI.h>
@@ -17,6 +18,7 @@ bool Storage::begin() {
   SPI.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
   // Jawny mountpoint = SZ_SD_MOUNT; listowanie używa go wprost (patrz config.h).
   ready_ = SD.begin(PIN_SD_CS, SPI, 20000000, SZ_SD_MOUNT);
+  health_.mounted(ready_);
   if (ready_) {
     recordStateLoaded_ = loadRecordState();
     if (!recordReady()) SZ_LOGWF("SD rekord: oczekuje na zapis/werdykt PWA; sygnal rekordu wylaczony");
@@ -138,11 +140,14 @@ bool Storage::openLog(const String& stamp) {
   snprintf(name, sizeof(name), "/%s.csv", stamp.c_str());
   currentName_ = String(name);
   logFile = SD.open(currentName_, FILE_APPEND);
+  health_.openAttempt(static_cast<bool>(logFile), millis());
   if (!logFile) {
     SZ_LOGEF("SD open fail %s", currentName_.c_str());
     return false;
   }
-  if (logFile.size() == 0) logFile.println(SZ_CSV_HEADER);
+  logBytes_ = logFile.size();
+  if (logBytes_ == 0) logBytes_ += logFile.println(SZ_CSV_HEADER);
+  logDirty_ = true;
   fileOpen_ = true;
   metaWritten_ = false;  // nowy plik: .meta dopiero po potwierdzonym ruchu
   restWritten_ = false;
@@ -177,8 +182,13 @@ bool Storage::writeSample(const String& utc, double lat, double lon, float kmh, 
       SZ_LOGEF("SD write error #%lu (got=%u want=%u)", (unsigned long)writeErrors_,
                (unsigned)got, (unsigned)want);
     }
+    // Uchwyt po błędzie jest niepewny: domykamy go, a pętla otworzy nowy plik.
+    close();
+    health_.writeFailed();
     return false;
   }
+  logBytes_ += got;
+  logDirty_ = true;
   return true;
 }
 
@@ -191,15 +201,32 @@ void Storage::sync() {
   if (recordStateLoaded_ && recordDirty_) persistRecordState();
   if (!fileOpen_) return;
   uint32_t t0 = millis();
-  logFile.flush();
+  const bool stored = flushAndVerify();
   uint32_t dt = millis() - t0;
   if (dt > syncMaxMs_) syncMaxMs_ = dt;
   if (dt >= SZ_SD_SYNC_WARN_MS) SZ_LOGWF("SD sync wolny %lums", (unsigned long)dt);
+  if (!stored) close();  // nowy plik przy kolejnej próbce, najwyżej co SZ_SD_RETRY_MS
+}
+
+bool Storage::flushAndVerify() {
+  // File::flush() nie zwraca błędu, więc pełną albo wyjętą kartę widać dopiero
+  // po rozmiarze pliku odczytanym z karty (size() po zapisie woła stat).
+  logFile.flush();
+  if (!logDirty_) return !health_.fault();
+  const size_t onCard = logFile.size();
+  const bool ok = onCard == logBytes_;
+  if (!ok) {
+    SZ_LOGEF("SD zapis niepotwierdzony %s (karta=%lu oczekiwano=%lu)", currentName_.c_str(),
+             (unsigned long)onCard, (unsigned long)logBytes_);
+  }
+  health_.verified(ok);
+  logDirty_ = false;
+  return ok;
 }
 
 void Storage::close() {
   if (fileOpen_) {
-    logFile.flush();
+    flushAndVerify();
     logFile.close();
     fileOpen_ = false;
     metaWritten_ = false;
@@ -400,33 +427,49 @@ void Storage::closeRead() {
   readSize_ = 0;
 }
 
-void Storage::ensureFreeSpace() {
-  if (!ready_) return;
-  unsigned long total = SD.totalBytes();
-  if (total == 0) return;  // brak karty — nie ma czego sprzątać
-  while (SD.totalBytes() - SD.usedBytes() < SZ_SD_MIN_FREE_BYTES) {
-    // Znajdź najstarszy CSV (nazwa = timestamp, więc leksykograficznie) tanim
-    // przebiegiem readdir — bez otwierania każdego wpisu.
+bool Storage::canOpenLog() const {
+  return health_.canOpen(millis(), SZ_SD_RETRY_MS);
+}
+
+namespace {
+class SdCard : public core::SdCleanupPort {
+ public:
+  uint64_t freeBytes() override {
+    const uint64_t total = SD.totalBytes();
+    // 0 = błąd odczytu karty, a nie brak miejsca: wtedy niczego nie kasujemy.
+    if (total == 0) return UINT64_MAX;
+    return total - SD.usedBytes();
+  }
+
+  // Tani przebieg readdir, bez otwierania każdego wpisu.
+  size_t listOldest(core::ListEntry* out, size_t maxCount) override {
     DIR* dir = opendir(SZ_SD_MOUNT);
-    if (!dir) return;
-    String oldest;
+    if (!dir) return 0;
+    size_t count = 0;
     struct dirent* ent;
     while ((ent = readdir(dir)) != nullptr) {
-      if (ent->d_type == DT_DIR) continue;
-      String n = String(ent->d_name);
-      if (n.endsWith(".csv") || n.endsWith(".CSV")) {
-        if (oldest.length() == 0 || n < oldest) oldest = n;
-      }
+      if (ent->d_type == DT_DIR || !core::isRecordingName(ent->d_name)) continue;
+      count = core::listInsert(out, count, maxCount, ent->d_name, 0);
     }
     closedir(dir);
-    if (oldest.length() == 0) return;  // nic do skasowania
-    if (fileOpen_ && currentName_.endsWith(oldest)) return;  // nie rusz bieżącego
-    if (SD.remove(oldest)) {
-      SZ_LOGWF("SD FIFO kasuje %s", oldest.c_str());
-      SD.remove(oldest + SZ_CSV_META_SUFFIX);  // plik towarzyszący
-      SD.remove(oldest + SZ_CSV_REST_SUFFIX);  // znacznik potwierdzonego postoju
-    } else {
-      return;
-    }
+    return count;
+  }
+
+  bool remove(const char* path) override { return SD.remove(path); }
+};
+}  // namespace
+
+void Storage::ensureFreeSpace() {
+  // W trakcie transferu BLE nie kasujemy: najstarszy plik może być właśnie
+  // wysyłany, a przebieg katalogu zjada zegar ACK. Zapas 4 MiB na to wystarcza.
+  if (!ready_ || readOpen_) return;
+  SdCard card;
+  const core::SdCleanupResult result =
+      core::sdCleanup(card, SZ_SD_MIN_FREE_BYTES, SZ_CSV_META_SUFFIX, SZ_CSV_REST_SUFFIX);
+  if (result.removed > 0) {
+    SZ_LOGWF("SD FIFO skasowano najstarsze nagrania: %lu", (unsigned long)result.removed);
+  }
+  if (!result.enough) {
+    SZ_LOGEF("SD FIFO: nadal malo miejsca (nieudane kasowania: %lu)", (unsigned long)result.failed);
   }
 }

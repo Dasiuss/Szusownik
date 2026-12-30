@@ -4,6 +4,7 @@
 #include "../core/list_buffer.h"
 #include "../core/record_tracker.h"
 #include "../core/rotation.h"
+#include "../core/sd_health.h"
 
 // Zapis SUROWEGO CSV na microSD (bez filtrowania). Rotacja: domknięcie pliku na
 // postoju (chroni dane przed odcięciem zasilania) oraz na żądanie sync z PWA.
@@ -18,6 +19,10 @@ class Storage {
  public:
   bool begin();
   bool isReady() const { return ready_; }  // inicjalizacja SD powiodla sie przy starcie
+  // Nagranie nie trafia na kartę (brak karty, nieudane otwarcie albo zapis) —
+  // komunikat na OLED. Gaśnie po potwierdzonym zapisie.
+  bool recordingFault() const { return health_.fault(); }
+  bool canOpenLog() const;  // po awarii najwyżej co SZ_SD_RETRY_MS
   bool openLog(const String& stamp);  // stamp = YYYYMMDD_HHMMSS; pusty => nie tworzy pliku
   bool writeSample(const String& utc, double lat, double lon, float kmh, float altGps,
                    float hdg, float altBaro, const GnssSampleQuality& quality);
@@ -54,7 +59,7 @@ class Storage {
   // nigdy nie towarzyszy mu .meta. Wołane z pętli co iterację.
   void ensureRest();
   // FIFO: gdy wolne miejsce < SZ_SD_MIN_FREE_BYTES, kasuj najstarsze CSV
-  // (nazwy YYYYMMDD_HHMMSS sortują się chronologicznie).
+  // (nazwy YYYYMMDD_HHMMSS sortują się chronologicznie), także niepobrane.
   void ensureFreeSpace();
 
   // Odczyt do transferu BLE (niezależny uchwyt od zapisu; plik musi być
@@ -79,6 +84,9 @@ class Storage {
   bool readOpen_ = false;
   bool readError_ = false;  // read()=0 mimo pos<size (uszkodzony plik/nośnik)
   uint32_t writeErrors_ = 0;
+  core::SdHealth health_;
+  size_t logBytes_ = 0;    // oczekiwany rozmiar bieżącego pliku na karcie
+  bool logDirty_ = false;  // zapis od ostatniego sprawdzenia rozmiaru
   unsigned long syncMaxMs_ = 0;
   core::RotationState rotation_;   // rolka na postoju (czysta logika w src/core)
   bool metaWritten_ = false;        // .meta bieżącego pliku już utworzony
@@ -89,6 +97,7 @@ class Storage {
   bool recordDirty_ = false;
   unsigned long recordLastSaveMs_ = 0;
 
+  bool flushAndVerify();
   bool loadRecordState();
   bool saveRecordState();
   bool persistRecordState();

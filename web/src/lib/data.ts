@@ -1,5 +1,5 @@
 import { db, type StoredFile, type StoredRun } from "./db.ts";
-import { parseDeviceCsv, serializeDeviceCsvV2, type Sample } from "./csv.ts";
+import { parseDeviceCsv, readDeviceCsv, serializeDeviceCsvV2, type Sample } from "./csv.ts";
 import { getSkiDataForMatching } from "./mapData.ts";
 import { matchRunRoutes, type RunRouteMatch } from "./routeMatching.ts";
 import {
@@ -118,7 +118,11 @@ function shiftSamplesToNow(samples: Sample[]): Sample[] {
 
 function parseFileSamples(file: StoredFile): Sample[] {
   try {
-    return parseDeviceCsv(file.raw);
+    const { samples, skipped } = readDeviceCsv(file.raw);
+    if (skipped.length > 0) {
+      console.warn(`[data] ${file.name}: pominięte uszkodzone wiersze: ${skipped.length}`, skipped.slice(0, 5));
+    }
+    return samples;
   } catch (error) {
     // Uszkodzony plik nie może wywalić całej analizy.
     console.error(`[data] pomijam nieparsowalny plik ${file.name}`, error);

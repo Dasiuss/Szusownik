@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { QUALITY_ANALYSIS_VERSION } from "../src/lib/runs.ts";
 
 // Wykresy profilu (połączony / osobny), klikalna legenda i punkt na mapie.
 // Wstrzykujemy do IndexedDB jeden zjazd z kilkupunktowym śladem i zmienną
@@ -39,7 +40,7 @@ function record(id: string, startT: string, endT: string): Record<string, unknow
     startT,
     endT,
     distanceM: 1000,
-    analysisVersion: 3,
+    analysisVersion: QUALITY_ANALYSIS_VERSION,
     rawMaxSpeed: 90,
     rawMaxSampleIndex: 0,
     rawMaxQuality: { accelerationOk: true, gnssOk: true, shapeOk: true },

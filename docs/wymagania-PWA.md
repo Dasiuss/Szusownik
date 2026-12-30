@@ -234,6 +234,9 @@ na nagraniach z auta defaulty wystarczą.
   Pusta odpowiedź = brak nowych plików.
 - Kursor = największa **rozwiązana** nazwa (pobrana albo trwale pominięta),
   trzymany w `meta` (`syncCursor`). Porównanie z IndexedDB **po nazwie**.
+- **Uszkodzony wiersz nie skreśla pliku** (`readDeviceCsv`): analiza pomija tylko
+  wiersze ze złą liczbą pól, czasem, pozycją albo wartością i wypisuje ich liczbę
+  w konsoli. Surowy plik zostaje bez zmian. Zły nagłówek nadal odrzuca cały plik.
 - **Kolejka ponowień po nazwie.** Błąd przejściowy trafia do tabeli
   `pendingFiles` (nazwa + rozmiar + liczba prób). Przy następnym sync PWA
   pobiera taki plik **wprost po nazwie** (`START_FILE:<nazwa>`), bez listowania,

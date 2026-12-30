@@ -128,6 +128,9 @@ static const float SZ_HYST_KMH = 3.0f;
 // FIFO: przy mniej niż tyle wolnego miejsca kasuj najstarsze pliki CSV.
 #define SZ_SD_MIN_FREE_BYTES (4UL * 1024UL * 1024UL)
 
+// Po nieudanym otwarciu lub zapisie kolejna próba nowego pliku najwyżej co tyle.
+#define SZ_SD_RETRY_MS 5000UL
+
 // Co tyle ms robimy flush bieżącego pliku (File::flush -> fsync -> FATFS f_sync,
 // czyli domknięcie wpisu katalogowego i FAT na karcie). Ogranicza okno utraty
 // danych przy odcięciu zasilania w trakcie jazdy; koniec jazdy chroni rolka.

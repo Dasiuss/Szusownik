@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { QUALITY_ANALYSIS_VERSION } from "../src/lib/runs.ts";
 
 // Service worker potrafi podać stary build; e2e ma iść zawsze po świeżym.
 test.use({ serviceWorkers: "block" });
@@ -52,7 +53,7 @@ function record(id: string, startT: string, endT: string, sequence: Array<{ key:
     startT,
     endT,
     distanceM: 1200,
-    analysisVersion: 3,
+    analysisVersion: QUALITY_ANALYSIS_VERSION,
     rawMaxSpeed: 90,
     rawMaxSampleIndex: 0,
     rawMaxQuality: { accelerationOk: true, gnssOk: true, shapeOk: true },

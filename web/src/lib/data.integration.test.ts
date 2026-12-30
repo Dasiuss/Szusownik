@@ -269,3 +269,16 @@ describe("dopasowanie tras przy materializacji", () => {
     expect((await getAllRuns())[0].routeName).toBe("15");
   });
 });
+
+describe("uszkodzony wiersz w pliku", () => {
+  it("nie usuwa całej jazdy z historii", async () => {
+    const samples = Array.from({ length: 40 }, (_, i) => syntheticSample(i, { altGps: 1000 - i, altBaro: 1000 - i }));
+    const lines = serializeDeviceCsvV2(samples).trimEnd().split("\n");
+    lines[20] = lines[20].slice(0, 25);
+    await seed("20260115_100000.csv", `${lines.join("\n")}\n`, RECEIVED);
+    await materializeAll(true);
+    const runs = await getAllRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].samples).toHaveLength(39);
+  });
+});

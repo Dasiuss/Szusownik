@@ -99,6 +99,12 @@ export interface EmulatorOptions {
    * `NotSupportedError` (test odporności PWA na pojedynczy hiccup GATT).
    */
   failControlWrites?: { prefix: string; times: number };
+  /**
+   * Po ilu ms urządzenie wykonuje komendę CTRL. Zapis GATT kończy się od razu,
+   * a STATUS do tego czasu niesie poprzednią odpowiedź — tak działa firmware,
+   * które zdejmuje komendy z kolejki dopiero w pętli głównej.
+   */
+  answerDelayMs?: number;
 }
 
 const textEncoder = new TextEncoder();
@@ -372,6 +378,14 @@ export class DeviceEmulator {
       throw new DOMException("GATT operation failed for unknown reason.", "NotSupportedError");
     }
     this.commands.push(command);
+    if (this.options.answerDelayMs) {
+      setTimeout(() => this.execute(command), this.options.answerDelayMs);
+    } else {
+      this.execute(command);
+    }
+  }
+
+  private execute(command: string): void {
     if (command.startsWith(SZ_CMD_LIST)) {
       this.handleList(command.slice(SZ_CMD_LIST.length));
     } else if (command.startsWith(SZ_CMD_ROTATE)) {
@@ -547,7 +561,9 @@ export class DeviceEmulator {
   private handleAck(n: number): void {
     if (!this.transfer) return;
     this.acked = Math.max(this.acked, n);
-    void this.pump();
+    // Jak firmware: `done` dopiero, gdy telefon potwierdzi end marker.
+    if (this.done && n === this.transfer.endSeq + 1) this.finishTransfer(this.transfer);
+    else void this.pump();
   }
 
   private handleNack(expected: number): void {
@@ -617,12 +633,18 @@ export class DeviceEmulator {
     }
     if (this.nextSent > transfer.endSeq && !this.done) {
       this.done = true;
-      const crc = this.options.corruptCrc ? (transfer.crc ^ 1) >>> 0 : transfer.crc;
-      this.setStatus(
-        `${SZ_ST_DONE}${transfer.file.name} raw=${transfer.file.bytes.length} comp=${transfer.comp.length} ` +
-          `frames=${transfer.totalFrames} crc=${crcHex(crc)}`,
-      );
+      // Potwierdzenie mogło przyjść, zanim ta pętla zdążyła się domknąć.
+      if (this.acked === transfer.endSeq + 1) this.finishTransfer(transfer);
     }
+  }
+
+  private finishTransfer(transfer: Transfer): void {
+    const crc = this.options.corruptCrc ? (transfer.crc ^ 1) >>> 0 : transfer.crc;
+    this.setStatus(
+      `${SZ_ST_DONE}${transfer.file.name} raw=${transfer.file.bytes.length} comp=${transfer.comp.length} ` +
+        `frames=${transfer.totalFrames} crc=${crcHex(crc)}`,
+    );
+    this.transfer = null;
   }
 }
 

@@ -145,6 +145,13 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
 - Jeśli inicjalizacja SD (`Storage::begin()`) nie powiedzie się przy starcie,
   firmware nie próbuje później otwierać ani zapisywać plików na karcie w tym
   uruchomieniu. Ponowne wykrycie karty wymaga restartu urządzenia.
+- **Awaria zapisu jest widoczna na OLED** (`docs/hud-display.md` §3.4). Stan
+  trzyma `core::SdHealth`: brak karty przy starcie, nieudane otwarcie pliku,
+  nieudany zapis albo zapis niepotwierdzony. `File::flush()` nie zwraca błędu,
+  więc przy każdym flushu i domknięciu porównujemy rozmiar pliku na karcie z
+  liczbą zapisanych bajtów. Po awarii plik jest domykany, a nowy otwierany
+  najwyżej co `SZ_SD_RETRY_MS` (5 s). Komunikat gaśnie po potwierdzonym zapisie.
+  Zachowanie z prawdziwą kartą jest niepotwierdzone sprzętowo.
 
 ## 7. Rolowanie pliku na postoju (ochrona przed odcięciem zasilania)
 
@@ -208,7 +215,13 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
   pliki postojowe są ukryte. Błędy przejściowe wracają po nazwie, bez listowania.
 - **Nie kasujemy danych z SD** — zostają jako backup. Oznaczanie „wysłane" na urządzeniu
   nie jest potrzebne (PWA śledzi co ma w IndexedDB).
-- Sprzątanie: gdy karta jest pełna — kasuj **najstarsze pliki** (FIFO) lub ręcznie.
+- Sprzątanie: gdy wolnego miejsca jest mniej niż `SZ_SD_MIN_FREE_BYTES` (4 MiB),
+  przed otwarciem nowego pliku kasowane są **najstarsze nagrania** (FIFO) razem z
+  `.meta`/`.rest`. Urządzenie nie wie, co PWA już pobrała, więc FIFO może usunąć
+  także plik niepobrany. Kasowane są wyłącznie pliki `YYYYMMDD_HHMMSS.csv`; plik,
+  którego nie da się usunąć, jest pomijany. W trakcie transferu BLE FIFO nie
+  działa. Logika: `core::sdCleanup` (testy hostowe z atrapą karty, która jak
+  `SD.remove` odrzuca ścieżkę bez `/`); na prawdziwej karcie niepotwierdzone.
 
 ## 9. Monitoring termiki (Health)
 

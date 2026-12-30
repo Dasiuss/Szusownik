@@ -20,6 +20,7 @@ struct HudData {
   int utcHour = -1;        // UTC z GNSS; render dolicza SZ_HUD_TZ_OFFSET_MIN
   int utcMinute = 0;       // -1 godzina => czas nieznany ("--:--")
   bool hasFix = false;
+  bool sdFault = false;    // nagranie nie trafia na karte -> pasek "BLAD SD"
   const char* routeLine = nullptr;  // nullptr = brak trasy; np. "1->Gai.gl"
 };
 

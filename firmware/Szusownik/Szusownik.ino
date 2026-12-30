@@ -224,7 +224,7 @@ void loop() {
 
       // Plik powstaje dopiero, gdy GNSS poda poprawną datę/czas (nazwa = UTC).
       // Bez tego nie nazwiemy pliku, więc próbkę pomijamy i nie dotykamy SD.
-      if (storage.isReady() && !storage.isOpen()) {
+      if (!storage.isOpen() && storage.canOpenLog()) {
         String stamp = gnss.utcStamp();
         if (stamp.length()) storage.openLog(stamp);
       }
@@ -263,6 +263,7 @@ void loop() {
     data.utcHour = utcHour;
     data.utcMinute = utcMinute;
     data.hasFix = fix;
+    data.sdFault = storage.recordingFault();
     // Dolna linia: kolejne odcinki od bieżącego (albo od początku, gdy odcinek
     // jeszcze nieznany). Bez trasy linia zostaje pusta (pełny ekran statystyk).
     data.routeLine = nullptr;

@@ -36,7 +36,7 @@ export interface PeakQuality {
   shapeOk: boolean;
 }
 
-export const QUALITY_ANALYSIS_VERSION = 3;
+export const QUALITY_ANALYSIS_VERSION = 4;
 
 const PEAK_WINDOW_MS = 1000;
 const MAX_POSITIVE_ACCELERATION_MPS2 = 9.81;

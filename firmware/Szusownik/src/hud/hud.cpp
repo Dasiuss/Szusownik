@@ -14,6 +14,16 @@ constexpr int16_t LEFT_X = 1;
 constexpr int16_t RIGHT_X = 76;
 constexpr int16_t TIME_RIGHT_X = 97;  // "HH:MM" (5 znakow) wyrownane do x=127
 constexpr int16_t ROUTE_TEXT_Y = 48;  // rozmiar 2 (16 px) zajmuje y=48..63
+
+// Pasek w negatywie (rozmiar 1), zeby awaria zapisu rzucala sie w oczy.
+void drawAlert(int16_t x, int16_t y, int16_t width, const __FlashStringHelper* text) {
+  disp.fillRect(x, y, width, 8, SSD1306_WHITE);
+  disp.setTextSize(1);
+  disp.setTextColor(SSD1306_BLACK);
+  disp.setCursor(x + 1, y);
+  disp.print(text);
+  disp.setTextColor(SSD1306_WHITE);
+}
 }  // namespace
 
 bool Hud::begin() {
@@ -74,6 +84,9 @@ void Hud::draw(const HudData& d) {
     disp.setCursor(RIGHT_X, 32);
     disp.print(alt);
 
+    // wolny pas y=40..47 nad linia trasy (21 znakow = 126 px)
+    if (d.sdFault) drawAlert(0, 40, 128, F("BLAD SD - BRAK ZAPISU"));
+
     // dolna linia trasy: rozmiar 2, bez separatora
     disp.setTextSize(2);
     disp.setCursor(LEFT_X, ROUTE_TEXT_Y);
@@ -125,6 +138,12 @@ void Hud::draw(const HudData& d) {
   disp.print(F("WYSOKOSC"));
   disp.setCursor(RIGHT_X, 56);
   disp.print(alt);
+
+  // wolne pola: pod hero (y=32..39) i pod czasem (y=8..15)
+  if (d.sdFault) {
+    drawAlert(0, 32, 68, F("BRAK ZAPISU"));
+    drawAlert(RIGHT_X - 1, 8, 50, F("BLAD SD!"));
+  }
 
   disp.display();
 }

@@ -3,7 +3,9 @@
 
 // Wspólne wciągnięcie sekretów WiFi/OTA z fallbackiem. secrets.h leży w katalogu
 // szkicu (firmware/HudRekaw/, gitignored); szablon to secrets.example.h.
-#if __has_include("../../secrets.h")
+#if defined(SZ_HOST_TEST)
+#include <host_secrets.h>  // testy hostowe nie czytają prawdziwych haseł
+#elif __has_include("../../secrets.h")
 #include "../../secrets.h"
 #else
 #warning "secrets.h not found; copy firmware/HudRekaw/secrets.example.h to secrets.h"

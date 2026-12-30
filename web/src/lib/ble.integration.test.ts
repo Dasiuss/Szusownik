@@ -408,6 +408,47 @@ describe("ustawienia urządzenia", () => {
   });
 });
 
+describe("urządzenie odpowiadające z opóźnieniem", () => {
+  // Komenda czeka w kolejce firmware na obieg pętli głównej; dłużej niż jeden
+  // odstęp odpytywania STATUS w PWA (50 ms).
+  const answerDelayMs = 80;
+
+  it("listuje stronami i pobiera pliki mimo starego STATUS", async () => {
+    const names = ["20260115_100000.csv", "20260115_100100.csv", "20260115_100200.csv"];
+    const emulator = new DeviceEmulator({
+      files: names.map((name, index) => file(name, syntheticDescentCsv(30, index * 60))),
+      listPageSize: 2,
+      answerDelayMs,
+    });
+    useEmulator(emulator);
+    const ble = new SzusownikBle();
+    await ble.connect();
+    const { queue, result } = await syncAll(ble);
+    expect(queue.map((entry) => entry.name)).toEqual(names);
+    expect(result.done).toHaveLength(3);
+    expect(result.transient).toHaveLength(0);
+    expect(result.corrupt).toHaveLength(0);
+  });
+
+  it("pierwsza zmiana ustawienia zwraca nową wartość", async () => {
+    useEmulator(new DeviceEmulator({ files: [], answerDelayMs }));
+    const ble = new SzusownikBle();
+    await ble.connect();
+    expect((await ble.setVolume("low", 20)).low).toBe(20);
+  });
+
+  // Znany, nienaprawiony problem z audytu: suwak cofa się, bo PWA przyjmuje
+  // odpowiedź na poprzednią zmianę. Po naprawie ten test zaczerwieni zestaw —
+  // wtedy zamień `it.fails` na `it`.
+  it.fails("kolejna zmiana ustawienia nie zwraca poprzedniej wartości", async () => {
+    useEmulator(new DeviceEmulator({ files: [], answerDelayMs }));
+    const ble = new SzusownikBle();
+    await ble.connect();
+    await ble.setVolume("low", 20);
+    expect((await ble.setVolume("low", 35)).low).toBe(35);
+  });
+});
+
 describe("odporność listowania i kolejka ponowień", () => {
   it("ponawia LIST po odpowiedzi złego formatu, zamiast wywalać sync", async () => {
     const emulator = new DeviceEmulator({

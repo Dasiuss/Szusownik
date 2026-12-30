@@ -96,6 +96,19 @@ DYSTANS                WYSOKOSC
 `NO FIX` zastępuje slot SPEED (pod czasem). Czas zostaje (ostatni znany),
 wartości pokazują ostatni znany stan.
 
+### 3.4 Awaria zapisu na kartę
+
+Gdy nagranie nie trafia na kartę (`HudData.sdFault`), ekran pokazuje napisy w
+negatywie na polach, które normalnie są puste, więc nie zasłaniają statystyk:
+
+- bez trasy: `BRAK ZAPISU` pod hero (`y=32`) i `BLAD SD!` pod czasem (`y=8`);
+- z trasą: pasek `BLAD SD - BRAK ZAPISU` nad linią trasy (`y=40`).
+
+Brak karty widać od razu po starcie, także bez fixa. Awarię w trakcie jazdy
+wykrywa najpóźniej okresowy flush (`SZ_SD_COMMIT_MS`, 10 s; w trakcie transferu
+BLE flush czeka na jego koniec). Komunikat gaśnie po potwierdzonym zapisie.
+HudRekaw tego komunikatu nie pokazuje.
+
 ## 4. Wartości i formatowanie
 
 | Pole | Źródło | Format | Uwagi |

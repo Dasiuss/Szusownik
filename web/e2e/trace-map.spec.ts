@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { QUALITY_ANALYSIS_VERSION } from "../src/lib/runs.ts";
 
 // Mini-mapa śladu (MapLibre 2D) w szczegółach zjazdu i w widoku „Cały dzień".
 // Wstrzykujemy do IndexedDB jeden zjazd z realnym, kilkupunktowym śladem.
@@ -38,7 +39,7 @@ function record(id: string, startT: string, endT: string): Record<string, unknow
     startT,
     endT,
     distanceM: 1000,
-    analysisVersion: 3,
+    analysisVersion: QUALITY_ANALYSIS_VERSION,
     rawMaxSpeed: 80,
     rawMaxSampleIndex: 0,
     rawMaxQuality: { accelerationOk: true, gnssOk: true, shapeOk: true },
