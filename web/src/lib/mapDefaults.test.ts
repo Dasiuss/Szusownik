@@ -13,7 +13,8 @@ describe("domyślny widok mapy Ischgl", () => {
 
   it("po dopasowaniu tras przybliża widok o 1 poziom", () => {
     expect(MAP_VIEW).toMatch(
-      /map\.fitBounds\(bounds, \{ padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 \}\);\s*map\.setZoom\(map\.getZoom\(\) \+ 1, \{ duration: 0 \}\);/,
+      /map\.cameraForBounds\(bounds, \{ padding: 48, maxZoom: 14, bearing: 180 \}\);[\s\S]*?map\.easeTo\(\{ center: camera\.center, zoom: camera\.zoom \+ 1, bearing: 180, pitch: 40, duration \}\);/,
+
     );
   });
 });

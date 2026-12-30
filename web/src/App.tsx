@@ -1,14 +1,31 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./components/Icon.tsx";
 import { ensureLocalData, ensureRouteMatchingBackfill } from "./lib/data.ts";
 import { loadSkiData } from "./lib/mapData.ts";
 import { DeviceProvider } from "./lib/device.tsx";
 
+const MapView = lazy(() => import("./routes/MapView.tsx"));
+
 export default function App() {
   const location = useLocation();
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
+  // Mapa powstaje przy pierwszym wejściu i zostaje w pamięci (ukryta) po
+  // przejściu na inną zakładkę. Nieudane wczytanie zwalniamy przy wyjściu,
+  // żeby powrót spróbował od nowa.
+  const onMap = location.pathname === "/mapa";
+  const [mapVisited, setMapVisited] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const handleMapFailed = useCallback(() => setMapFailed(true), []);
+  useEffect(() => {
+    if (onMap) {
+      setMapVisited(true);
+    } else if (mapFailed) {
+      setMapVisited(false);
+      setMapFailed(false);
+    }
+  }, [onMap, mapFailed]);
 
   async function boot() {
     setBootError(null);
@@ -49,7 +66,14 @@ export default function App() {
   return (
     <DeviceProvider>
       <div className="app-shell">
-        <main className={`app-main${location.pathname === "/mapa" ? " app-main-map" : ""}`}>
+        <main className={`app-main${onMap ? " app-main-map" : ""}`}>
+          {(onMap || (mapVisited && !mapFailed)) && (
+            <div className={onMap ? undefined : "map-keepalive-hidden"}>
+              <Suspense fallback={<div className="loading-card"><span className="spinner" /> Wczytuję moduł mapy…</div>}>
+                <MapView active={onMap} onLoadFailed={handleMapFailed} />
+              </Suspense>
+            </div>
+          )}
           <div className="page-container">
             <Outlet />
           </div>

@@ -101,6 +101,8 @@ Konfiguracja referencyjna:
 - zapasowy środek kamery `[10.3215, 46.968]` i zoom `14` (desktop) / `13` (telefon, breakpoint `768px`) przed wczytaniem tras;
 - domyślny obrót: bearing `180` (południe u góry) — parkingi w wiosce są na dole ekranu, a trasy i wyciągi prowadzą w górę ekranu;
 - domyślny widok po wczytaniu tras i wyciągów: `fitBounds` do geometrii tras, wyciągów **i parkingów** (padding `48`, maxZoom `14`), a potem przybliżenie o 1 poziom (`setZoom(getZoom() + 1)`), z zachowaniem pitch `40` i bearing `180`;
+- przycisk w prawym dolnym rogu przywraca widok domyślny (ta sama kamera, animacja 600 ms); zaznaczenie, wyznaczona trasa i tryb pokrycia zostają;
+- mapa żyje między zakładkami: `App` montuje `MapView` przy pierwszym wejściu i potem tylko ukrywa (`visibility: hidden`, bez zmiany rozmiaru), więc powrót nie ładuje jej od nowa i zachowuje kamerę, zaznaczenie i trasę. Ukryta mapa nie nasłuchuje GPS i nie odpytuje pozycji grupy, a po powrocie czyta ślad i pokrycie od nowa. Instancja z nieudanym wczytaniem jest zwalniana przy wyjściu, żeby powrót spróbował ponownie;
 - max pitch `85`, max zoom `19`, terrain exaggeration `0.72`;
 - `ScaleControl` w lewym dolnym rogu; bez klikalnego zoomu i kompasu;
 - sześć znaczników parkingów przy dolnych stacjach kolejek (`32x42`, kolor `#0b3d66`, litera `P`) — patrz §9;

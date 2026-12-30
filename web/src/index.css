@@ -313,6 +313,9 @@ h3 { color: #17363b; font-size: min(0.9375rem, 24px); font-weight: 800; }
 .app-main-map .page-container { width: 100%; max-width: none; }
 .map-page { position: relative; min-height: 560px; height: calc(100dvh - 74px); overflow: hidden; background: #dbe9e5; }
 .map-canvas { position: absolute; inset: 0; }
+/* Ukryta mapa zachowuje rozmiar (bez display: none), więc po powrocie jest gotowa od razu.
+   Opacity, bo rozwinięta atrybucja MapLibre sama ustawia visibility: visible. */
+.map-keepalive-hidden { position: fixed; z-index: -1; inset: 0; visibility: hidden; opacity: 0; pointer-events: none; }
 .maplibregl-ctrl-top-right { top: 62px; right: 12px; }
 .maplibregl-ctrl-bottom-left { bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; }
 .maplibregl-ctrl-group { overflow: hidden; border: 1px solid #dbe9e6; border-radius: 13px; box-shadow: 0 8px 20px #2b646320; }
@@ -326,6 +329,7 @@ h3 { color: #17363b; font-size: min(0.9375rem, 24px); font-weight: 800; }
 .map-coverage-counter { padding: 8px 11px; border: 1px solid #dbe9e6; border-radius: 12px; color: #2f6f5e; background: #fffffff0; box-shadow: 0 8px 20px #2b64631c; font-size: min(0.6875rem, 22px); font-weight: 700; white-space: nowrap; }
 .map-icon-button { display: inline-grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 12px; color: #236ca8; background: #e9f3fb; }
 .map-icon-button:disabled { color: #9aabab; background: #edf3f1; cursor: not-allowed; }
+.map-reset-view { position: absolute; z-index: 29; right: 12px; bottom: 92px; box-shadow: 0 8px 20px #2b64631c; }
 .map-icon-button-active { color: #fff; background: #17363b; }
 .map-loading, .map-alert { position: absolute; z-index: 32; top: 12px; left: 58px; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 270px); padding: 10px 12px; border: 1px solid #dbe9e6; border-radius: 13px; color: #527176; background: #fffffff0; box-shadow: 0 8px 20px #2b64631c; font-size: min(0.6875rem, 22px); font-weight: 700; }
 .map-alert { color: #9b4838; background: #fff4f0; }
@@ -392,6 +396,7 @@ h3 { color: #17363b; font-size: min(0.9375rem, 24px); font-weight: 800; }
   .app-main { padding: 38px 24px 130px; }
   .app-main-map { padding: 0; }
   .map-page { height: 100dvh; }
+  .map-reset-view { bottom: 44px; }
   .bottom-nav { right: auto; bottom: 18px; left: 50%; width: min(500px, calc(100% - 40px)); transform: translateX(-50%); border: 1px solid #dbe9e6; border-radius: 22px; padding: 7px; }
   .stats-section { grid-template-columns: 1.2fr .8fr; }
   .sync-card { grid-template-columns: auto 1fr auto; align-items: center; }

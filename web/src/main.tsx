@@ -9,7 +9,6 @@ import DaySummaryView from "./routes/DaySummaryView.tsx";
 import HistoryView from "./routes/HistoryView.tsx";
 import RunView from "./routes/RunView.tsx";
 
-const MapView = lazy(() => import("./routes/MapView.tsx"));
 const SettingsView = lazy(() => import("./routes/SettingsView.tsx"));
 
 // HashRouter: działa z GitHub Pages i z pliku bez serwera SPA-fallback.
@@ -22,7 +21,8 @@ const router = createHashRouter([
       { path: "dzien/:dayKey/calosc", element: <DaySummaryView /> },
       { path: "dzien/:dayKey", element: <DayView /> },
       { path: "historia", element: <HistoryView /> },
-      { path: "mapa", element: <Suspense fallback={<div className="loading-card"><span className="spinner" /> Wczytuję moduł mapy…</div>}><MapView /></Suspense> },
+      // Mapę renderuje App: żyje dalej po przejściu na inną zakładkę.
+      { path: "mapa", element: null },
       { path: "zjazd/:runId", element: <RunView /> },
       { path: "urzadzenie", element: <Suspense fallback={<div className="loading-card"><span className="spinner" /> Wczytuję ustawienia…</div>}><SettingsView /></Suspense> },
       { path: "ustawienia", element: <Suspense fallback={<div className="loading-card"><span className="spinner" /> Wczytuję ustawienia…</div>}><SettingsView /></Suspense> },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -14,7 +14,7 @@ import { routeSyncNotice } from "../lib/routeSyncNotice.ts";
 import { gpsNotice } from "../lib/geolocationNotice.ts";
 import { SupabaseAuthProvider } from "../lib/supabase/auth.tsx";
 import { useLiveLocations } from "../lib/supabase/useLiveLocations.ts";
-import type { VisiblePeerLocation } from "../lib/supabase/locationPolicy.ts";
+import type { GpsLocationFix, VisiblePeerLocation } from "../lib/supabase/locationPolicy.ts";
 import type { StoredRun } from "../lib/db.ts";
 import {
   AERIALWAY_LABELS,
@@ -343,11 +343,48 @@ function withinBounds(position: Position): boolean {
   return position[0] >= ISCHGL_BOUNDS[0] && position[0] <= ISCHGL_BOUNDS[2] && position[1] >= ISCHGL_BOUNDS[1] && position[1] <= ISCHGL_BOUNDS[3];
 }
 
-export default function MapView() {
-  return <SupabaseAuthProvider><MapViewContent /></SupabaseAuthProvider>;
+/** Widok początkowy: wszystkie trasy, wyciągi i parkingi, południe u góry. */
+function showInitialView(map: maplibregl.Map, data: SkiData, duration: number): void {
+  const coordinates: Position[] = PARKINGS.map((parking) => parking.coordinates);
+  for (const feature of [...data.pistes.features, ...data.lifts.features]) {
+    const points = feature.geometry.type === "Polygon" ? feature.geometry.coordinates[0] : feature.geometry.coordinates;
+    coordinates.push(...points);
+  }
+  const bounds = coordinates.reduce((result, coordinate) => result.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
+  const camera = map.cameraForBounds(bounds, { padding: 48, maxZoom: 14, bearing: 180 });
+  if (!camera || camera.zoom === undefined) return;
+  map.easeTo({ center: camera.center, zoom: camera.zoom + 1, bearing: 180, pitch: 40, duration });
 }
 
-function MapViewContent() {
+type LiveLocations = Pick<ReturnType<typeof useLiveLocations>, "peers" | "error">;
+const NO_LIVE_LOCATIONS: LiveLocations = { peers: [], error: null };
+
+/**
+ * Pozycje grupy i wysyłka własnej. Osobny komponent, montowany tylko przy
+ * otwartej mapie: ukryta mapa nie odpytuje sieci, a powrót czyta świeży profil
+ * (np. po wyłączeniu udostępniania w ustawieniach).
+ */
+function LiveLocationsLink({ now, reportGpsFixRef, onChange }: {
+  now: number;
+  reportGpsFixRef: RefObject<((fix: GpsLocationFix) => void) | null>;
+  onChange: (next: LiveLocations) => void;
+}) {
+  const { peers, error, reportGpsFix } = useLiveLocations(now);
+  useEffect(() => {
+    reportGpsFixRef.current = reportGpsFix;
+    return () => { reportGpsFixRef.current = null; };
+  }, [reportGpsFix, reportGpsFixRef]);
+  useEffect(() => onChange({ peers, error }), [peers, error, onChange]);
+  useEffect(() => () => onChange(NO_LIVE_LOCATIONS), [onChange]);
+  return null;
+}
+
+/**
+ * Mapa zostaje zamontowana po przejściu na inną zakładkę (`active = false`),
+ * żeby powrót nie ładował jej od nowa. `onLoadFailed` zgłasza nieudane
+ * wczytanie — takiej instancji nie warto trzymać.
+ */
+export default function MapView({ active, onLoadFailed }: { active: boolean; onLoadFailed: () => void }) {
   const mapContainer = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const highlightedRef = useRef<SelectedFeature | null>(null);
@@ -364,6 +401,8 @@ function MapViewContent() {
   const lastNavigationRefreshRef = useRef(0);
   const routeGenerationRef = useRef(0);
   const blinkRef = useRef(0);
+  const reportGpsFixRef = useRef<((fix: GpsLocationFix) => void) | null>(null);
+  const [liveLocations, setLiveLocations] = useState<LiveLocations>(NO_LIVE_LOCATIONS);
   const [mapData, setMapData] = useState<SkiData>(emptyMapData);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -385,16 +424,11 @@ function MapViewContent() {
   const [runs, setRuns] = useState<StoredRun[]>([]);
   const [coverageOn, setCoverageOn] = useState(false);
   const device = useDevice();
-  const liveLocations = useLiveLocations(now);
-  const reportGpsFixRef = useRef(liveLocations.reportGpsFix);
   // Najświeższa funkcja syncRoute bez wywoływania efektu przy każdym renderze.
   const syncRouteRef = useRef(device.syncRoute);
   useEffect(() => {
     syncRouteRef.current = device.syncRoute;
   });
-  useEffect(() => {
-    reportGpsFixRef.current = liveLocations.reportGpsFix;
-  }, [liveLocations.reportGpsFix]);
 
   const deviceStart = position && withinBounds(position.coordinate) ? position.coordinate : null;
   const start = manualStart ?? deviceStart;
@@ -463,53 +497,64 @@ function MapViewContent() {
   }, [transientAlert]);
 
   useEffect(() => {
-    let active = true;
+    let current = true;
     loadSkiData()
       .then((loaded) => {
-        if (active) setMapData(loaded);
+        if (current) setMapData(loaded);
       })
       .catch((error: unknown) => {
-        if (active) setMapError(error instanceof Error ? error.message : String(error));
+        if (!current) return;
+        setMapError(error instanceof Error ? error.message : String(error));
+        onLoadFailed();
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, []);
+  }, [onLoadFailed]);
 
+  // Ślad i pokrycie odświeżamy przy każdym wejściu na mapę: zjazd usunięty
+  // w innej zakładce nie zmienia `dataRevision`.
   useEffect(() => {
-    let active = true;
+    if (!active) return undefined;
+    let current = true;
     getAllStoredSamples()
       .then((loaded) => {
-        if (active) setSamples(loaded);
+        if (current) setSamples(loaded);
       })
       .catch(() => {
-        if (active) setSamples([]);
+        if (current) setSamples([]);
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [device.dataRevision]);
+  }, [active, device.dataRevision]);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return undefined;
+    let current = true;
     getAllRuns()
       .then((loaded) => {
-        if (active) setRuns(loaded);
+        if (current) setRuns(loaded);
       })
       .catch(() => {
-        if (active) setRuns([]);
+        if (current) setRuns([]);
       });
     return () => {
-      active = false;
+      current = false;
     };
-  }, [device.dataRevision]);
+  }, [active, device.dataRevision]);
 
   useEffect(() => {
+    if (!active) return undefined;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 10000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [active]);
 
+  // GPS tylko przy otwartej mapie. Po wyjściu zapominamy pozycję, żeby po
+  // powrocie nie pokazywać ani nie nawigować ze starego miejsca.
   useEffect(() => {
+    if (!active) return undefined;
     if (!navigator.geolocation) {
       setTransientAlert("Ta przeglądarka nie udostępnia GPS.");
       return undefined;
@@ -518,7 +563,7 @@ function MapViewContent() {
       (next) => {
         setGpsError(null);
         setPosition({ coordinate: [next.coords.longitude, next.coords.latitude], accuracy: next.coords.accuracy });
-        reportGpsFixRef.current({
+        reportGpsFixRef.current?.({
           latitude: next.coords.latitude,
           longitude: next.coords.longitude,
           accuracyM: next.coords.accuracy,
@@ -528,20 +573,25 @@ function MapViewContent() {
       (error) => setGpsError(gpsNotice(error.code)),
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 },
     );
-    return () => navigator.geolocation.clearWatch(watchId);
-  }, []);
+    return () => {
+      navigator.geolocation.clearWatch(watchId);
+      setPosition(null);
+    };
+  }, [active]);
 
   // Podkład wektorowy wczytujemy do pamięci PRZED utworzeniem mapy — dzięki
   // temu offline nie zależy od obsługi HTTP Range przez service worker.
   useEffect(() => {
-    let active = true;
+    let current = true;
     void prepareBasemap().then((ready) => {
-      if (active) setBasemapReady(ready);
+      if (!current) return;
+      setBasemapReady(ready);
+      if (!ready) onLoadFailed();
     });
     return () => {
-      active = false;
+      current = false;
     };
-  }, []);
+  }, [onLoadFailed]);
 
   useEffect(() => {
     if (basemapReady === null) return undefined;
@@ -584,6 +634,7 @@ function MapViewContent() {
       } catch (error: unknown) {
         if (cancelled) return;
         setMapError(error instanceof Error ? error.message : String(error));
+        onLoadFailed();
         return;
       }
       if (cancelled) return;
@@ -703,17 +754,9 @@ function MapViewContent() {
     sourceData(map, "pistes", mapData.pistes);
     sourceData(map, "lifts", mapData.lifts);
     if (hasFittedSlopes.current || hasCenteredOnPosition.current) return;
-    const slopeCoordinates: Position[] = [];
-    for (const feature of [...mapData.pistes.features, ...mapData.lifts.features]) {
-      const points = feature.geometry.type === "Polygon" ? feature.geometry.coordinates[0] : feature.geometry.coordinates;
-      slopeCoordinates.push(...points);
-    }
-    if (slopeCoordinates.length === 0) return;
-    const coordinates = [...slopeCoordinates, ...PARKINGS.map((parking) => parking.coordinates)];
+    if (mapData.pistes.features.length + mapData.lifts.features.length === 0) return;
     hasFittedSlopes.current = true;
-    const bounds = coordinates.reduce((result, coordinate) => result.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
-    map.fitBounds(bounds, { padding: 48, maxZoom: 14, bearing: 180, pitch: 40, duration: 0 });
-    map.setZoom(map.getZoom() + 1, { duration: 0 });
+    showInitialView(map, mapData, 0);
   }, [mapData, mapReady]);
 
   useEffect(() => {
@@ -875,6 +918,14 @@ function MapViewContent() {
   function centerOnPosition() {
     if (!position || !mapRef.current) return;
     mapRef.current.flyTo({ center: position.coordinate, zoom: Math.max(mapRef.current.getZoom(), 14), essential: true });
+  }
+
+  /** Tylko kamera: zaznaczenie, wyznaczona trasa i tryb pokrycia zostają. */
+  function resetView(): void {
+    if (!mapRef.current) return;
+    // Spóźniony pierwszy fix GPS nie może od razu przesunąć przywróconego widoku.
+    hasCenteredOnPosition.current = true;
+    showInitialView(mapRef.current, mapData, 600);
   }
 
   function updateRouteMarkers(points: { start: Position | null; end: Position | null }): void {
@@ -1044,6 +1095,7 @@ function MapViewContent() {
 
   return (
     <div className="map-page">
+      {active && <SupabaseAuthProvider><LiveLocationsLink now={now} reportGpsFixRef={reportGpsFixRef} onChange={setLiveLocations} /></SupabaseAuthProvider>}
       <div className="map-canvas" ref={mapContainer} aria-label="Mapa tras narciarskich Ischgl" />
       <div className="map-actions">
         {coverageActive && <span className="map-coverage-counter" role="status">Przejechane {coverage.visitedCount} z {coverage.total} tras</span>}
@@ -1052,6 +1104,7 @@ function MapViewContent() {
         <button className={`map-icon-button${routeMode !== "idle" || route ? " map-icon-button-active" : ""}`} type="button" onClick={toggleRouteMode} aria-label={route ? "Wyczyść trasę" : "Wyznacz trasę"} title={route ? "Wyczyść trasę" : "Wyznacz trasę"}><Icon name="route" size={19} /></button>
         <button className={`map-icon-button${coverageActive ? " map-icon-button-active" : ""}`} type="button" onClick={() => setCoverageOn((on) => !on)} disabled={coverageDisabled} aria-label="Pokaż pokrycie tras" title="Pokaż pokrycie tras"><Icon name="ski-check" size={19} /></button>
       </div>
+      <button className="map-icon-button map-reset-view" type="button" onClick={resetView} disabled={!mapReady} aria-label="Przywróć widok początkowy" title="Przywróć widok początkowy"><Icon name="frame" size={19} /></button>
 
       {mapError && <div className="map-alert"><Icon name="x" size={16} /><span>{mapError}. Mapa może nie zawierać tras.</span><button className="map-alert-close" type="button" onClick={() => setMapError(null)} aria-label="Zamknij komunikat"><Icon name="x" size={15} /></button></div>}
       {!mapError && gpsError && <div className="map-alert"><Icon name="x" size={16} /><span>{gpsError}</span><button className="map-alert-close" type="button" onClick={() => setGpsError(null)} aria-label="Zamknij komunikat"><Icon name="x" size={15} /></button></div>}
