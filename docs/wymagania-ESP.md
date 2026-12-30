@@ -26,6 +26,11 @@ microSD i przesyła dane do PWA przez BLE. IMU należy do dalszej roadmapy.
   `poll()` dotrze kilka epok, zapisana zostanie tylko ostatnia (bez fabrykowania danych).
 - **IMU** — na roadmapę (moduł pomiarowy wydzielony w kodzie, stabilny interfejs).
 - Zapis **surowych** danych (bez filtrowania) na SD — pełna wierność do analizy i FIT.
+- **Konfiguracja odbiornika nie blokuje pętli głównej.** `Gnss::maintain()`
+  wykonuje jeden krok automatu na wywołanie, a potwierdzenia UBX wyłapuje
+  `Gnss::poll()` obok NMEA. Milczący odbiornik nie zatrzymuje BLE ani OLED, a
+  zmiana częstotliwości nie gubi pomiarów. Sprawdzone testami na symulatorze
+  u-blox; **niepotwierdzone na sprzęcie**.
 
 ## 3. Gdzie filtrowanie (podział odpowiedzialności)
 

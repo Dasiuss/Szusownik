@@ -92,20 +92,9 @@ czasy karty SD, praca dwóch rdzeni i callbacki przerywające pętlę główną 
 w ręcznym odbiorze. Bez testów automatycznych są render OLED/TFT, OTA i
 `Szusownik.ino` / `HudRekaw.ino`.
 
-## Znane problemy zapisane jako testy
-
-Te testy opisują poprawne zachowanie, którego kod jeszcze nie ma. Są oznaczone
-jako oczekiwane niepowodzenie (`[!shouldfail]`, `it.fails`, `test.fail`), więc
-zestaw jest zielony, a po naprawie czerwienieje i przypomina o zdjęciu znacznika.
-
-| Problem | Test |
-|---|---|
-| Po zerwaniu łącza w trakcie pobierania ponowne „Pobierz dane" nie działa do 120 s | `web/e2e/device.spec.ts` |
-| Trasa odrzucona przez urządzenie (`route err`) wygląda na wysłaną | `web/e2e/device.spec.ts` |
-| Suwak ustawień cofa się, gdy urządzenie odpowiada wolniej niż po 50 ms | `web/e2e/device.spec.ts`, `web/src/lib/ble.integration.test.ts` |
-| Milczący odbiornik GNSS zatrzymuje pętlę główną na 16 s przy każdej próbie konfiguracji | `device/test_gnss.cpp` |
-| Zmiana częstotliwości GNSS gubi pomiary, gdy potwierdzenie przychodzi po kilku epokach | `device/test_gnss.cpp` |
-| Uszkodzona trasa kasuje poprzednią na HudRekaw | `device_hudrekaw/test_link.cpp` |
+Znany, jeszcze nienaprawiony problem zapisuj jako test poprawnego zachowania z
+oczekiwanym niepowodzeniem (`[!shouldfail]`, `it.fails`, `test.fail`): zestaw jest
+zielony, a po naprawie czerwienieje i przypomina o zdjęciu znacznika.
 
 ## Ręczny odbiór sprzętowy Szusownika
 
@@ -196,6 +185,10 @@ bieżącego firmware na urządzeniu. Nie zmienia progów rolki ani ustawień buz
    zostaw mniej niż 4 MiB wolnego miejsca i uruchom zapis. W logu ma się pojawić
    `SD FIFO skasowano najstarsze nagrania`, z karty znikają najstarsze CSV wraz
    ze znacznikami, a nowe nagranie powstaje i nie ma komunikatu o awarii.
+7. **GNSS bez odpowiedzi.** Uruchom urządzenie z odłączonym modułem GNSS: OLED i
+   BLE mają działać płynnie, a log nie może pokazywać `SYS loop stall` przy
+   `GNSS proba konfiguracji`. Po podłączeniu modułu w logu pojawia się
+   `GNSS KONFIGURACJA OK`, a w jeździe każda zmiana pasma ma `GNSS UBX ACK`.
 
 ### Co zapisać z próby
 

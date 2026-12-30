@@ -105,6 +105,7 @@ int runFor(Gnss& gnss, unsigned long ms) {
   for (unsigned long i = 0; i < ms; i++) {
     fake::advance(1);
     gnss.poll();
+    gnss.maintain(millis());
     if (gnss.consumeNewSample()) samples++;
   }
   return samples;
@@ -112,9 +113,9 @@ int runFor(Gnss& gnss, unsigned long ms) {
 
 void configure(Gnss& gnss) {
   gnss.begin();
-  fake::advance(5000);
-  gnss.maintain(millis());
+  for (int s = 0; s < 40 && !gnss.isConfigured(); s++) runFor(gnss, 1000);
   REQUIRE(gnss.isConfigured());
+  runFor(gnss, 100);  // potwierdzenie ostatniej komendy
 }
 
 }  // namespace
@@ -144,17 +145,15 @@ TEST_CASE("GNSS: NAK przerywa konfiguracje, kolejna proba sie udaje") {
   module.reject = true;
   Gnss gnss;
   gnss.begin();
-  fake::advance(5000);
-  gnss.maintain(millis());
+  runFor(gnss, 8000);
   REQUIRE_FALSE(gnss.isConfigured());
   REQUIRE(gnss.ubxFails() == 1);
+  REQUIRE(gnss.baud() == 9600);
 
   module.reject = false;
-  gnss.maintain(millis());  // za wcześnie: odstęp 5 s
-  REQUIRE_FALSE(gnss.isConfigured());
-  fake::advance(5000);
-  gnss.maintain(millis());
+  runFor(gnss, 15000);
   REQUIRE(gnss.isConfigured());
+  REQUIRE(module.baud == 115200);
 }
 
 TEST_CASE("GNSS: jedna epoka to dokladnie jedna probka z poprawnymi polami") {
@@ -210,20 +209,48 @@ TEST_CASE("GNSS: fix gasnie po utracie danych i przy zbyt malej liczbie satelito
   REQUIRE_FALSE(gnss.hasFix());
 }
 
-// Znane, nienaprawione problemy z audytu. [!shouldfail]: test zaczerwieni zestaw,
-// gdy problem zniknie, i wtedy trzeba zdjąć znacznik.
-TEST_CASE("GNSS: cisza z odbiornika nie zatrzymuje petli glownej", "[!shouldfail]") {
+TEST_CASE("GNSS: cisza z odbiornika nie zatrzymuje petli glownej") {
   Ublox module;
   module.silent = true;
   Gnss gnss;
   gnss.begin();
-  fake::advance(5000);
-  const unsigned long t0 = millis();
-  gnss.maintain(millis());
-  REQUIRE(millis() - t0 < 1000);  // dziś 16 s bez BLE i OLED
+  // Dwie pełne próby konfiguracji: samo poll()/maintain() nigdy nie czeka.
+  for (int i = 0; i < 40000; i++) {
+    fake::advance(1);
+    const unsigned long t0 = millis();
+    gnss.poll();
+    gnss.maintain(millis());
+    REQUIRE(millis() == t0);
+  }
+  REQUIRE_FALSE(gnss.isConfigured());
+
+  module.silent = false;  // odbiornik się odzywa: konfiguracja rusza sama
+  runFor(gnss, 40000);
+  REQUIRE(gnss.isConfigured());
 }
 
-TEST_CASE("GNSS: zmiana czestotliwosci nie gubi pomiarow", "[!shouldfail]") {
+TEST_CASE("GNSS: konfiguracja w trakcie jazdy konczy z czestotliwoscia dla predkosci") {
+  Ublox module;
+  module.kmh = 90;
+  Gnss gnss;
+  configure(gnss);
+  REQUIRE(module.rateMs == 100);
+  REQUIRE(gnss.logIntervalMs() == 100);
+}
+
+TEST_CASE("GNSS: brak potwierdzenia zmiany czestotliwosci nie zatrzymuje pomiarow") {
+  Ublox module;
+  Gnss gnss;
+  configure(gnss);
+  module.answers = false;
+  module.kmh = 35;
+  const int before = module.epochs;
+  const int samples = runFor(gnss, 10000);
+  REQUIRE(samples == module.epochs - before);
+  REQUIRE(gnss.ubxFails() == 1);
+}
+
+TEST_CASE("GNSS: zmiana czestotliwosci nie gubi pomiarow") {
   Ublox module;
   Gnss gnss;
   configure(gnss);

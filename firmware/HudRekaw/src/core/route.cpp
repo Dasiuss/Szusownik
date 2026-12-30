@@ -38,7 +38,6 @@ int32_t getI32(const uint8_t* in) {
 }  // namespace
 
 bool hudRouteDecode(const uint8_t* data, size_t len, HudRoute* out) {
-  if (out) out->valid = false;
   if (data == nullptr || out == nullptr || len < ROUTE_HEADER_SIZE + ROUTE_CRC_SIZE) return false;
   if (getU16(data + 0) != ROUTE_FORMAT_VERSION) return false;
 
@@ -51,6 +50,17 @@ bool hudRouteDecode(const uint8_t* data, size_t len, HudRoute* out) {
       static_cast<uint32_t>(getI32(data + contentLen));
   if (crc32(data, contentLen) != storedCrc) return false;
 
+  // Najpierw cała walidacja, dopiero potem zapis do `out`: odrzucona trasa nie
+  // może zepsuć tej, którą odbiornik już pokazuje (na drugą kopię szkoda RAM).
+  size_t offset = ROUTE_HEADER_SIZE + static_cast<size_t>(pointCount) * ROUTE_POINT_SIZE;
+  if (offset > contentLen) return false;
+  for (uint16_t index = 0; index < segmentCount; index++) {
+    if (offset + ROUTE_SEGMENT_HEADER_SIZE > contentLen) return false;
+    const uint8_t labelLength = data[offset + 1];
+    offset += ROUTE_SEGMENT_HEADER_SIZE + labelLength;
+    if (labelLength > ROUTE_MAX_LABEL || offset > contentLen) return false;
+  }
+
   out->valid = true;
   out->crc = storedCrc;
   out->originLatE7 = getI32(data + 2);
@@ -59,31 +69,19 @@ bool hudRouteDecode(const uint8_t* data, size_t len, HudRoute* out) {
   out->segmentCount = segmentCount;
   out->totalDistanceM = getU16(data + 14);
 
-  size_t offset = ROUTE_HEADER_SIZE;
-  if (offset + static_cast<size_t>(pointCount) * ROUTE_POINT_SIZE > contentLen) {
-    out->valid = false;
-    return false;
-  }
+  offset = ROUTE_HEADER_SIZE;
   for (uint16_t index = 0; index < pointCount; index++) {
     out->east[index] = getI16(data + offset);
     out->north[index] = getI16(data + offset + 2);
     offset += ROUTE_POINT_SIZE;
   }
   for (uint16_t index = 0; index < segmentCount; index++) {
-    if (offset + ROUTE_SEGMENT_HEADER_SIZE > contentLen) {
-      out->valid = false;
-      return false;
-    }
     HudRouteStep& step = out->steps[index];
     step.kind = data[offset];
     const uint8_t labelLength = data[offset + 1];
     step.startDistM = getU16(data + offset + 2);
     step.endDistM = getU16(data + offset + 4);
     offset += ROUTE_SEGMENT_HEADER_SIZE;
-    if (labelLength > ROUTE_MAX_LABEL || offset + labelLength > contentLen) {
-      out->valid = false;
-      return false;
-    }
     memcpy(step.label, data + offset, labelLength);
     step.label[labelLength] = '\0';
     step.labelLength = labelLength;

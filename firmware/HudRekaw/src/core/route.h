@@ -31,7 +31,7 @@ struct HudRoute {
 };
 
 // Dekoduje i waliduje blob (wersja, rozmiary, CRC32). Przy powodzeniu wypełnia
-// `out`. Zwraca false przy błędzie.
+// `out`. Przy błędzie zwraca false i nie zmienia `out`.
 bool hudRouteDecode(const uint8_t* data, size_t len, HudRoute* out);
 
 // Etykieta odcinka `index` albo nullptr poza zakresem.

@@ -13,8 +13,21 @@ bool Gnss::begin(long baud) {
 }
 
 void Gnss::poll() {
+  // Każdy bajt idzie do obu parserów: NMEA (pomiary) i UBX (potwierdzenia
+  // komend). Czekanie na ACK nie może zjadać pomiarów ani zatrzymywać pętli.
   while (Serial0.available()) {
-    gps_.encode((char)Serial0.read());
+    const uint8_t b = (uint8_t)Serial0.read();
+    gps_.encode((char)b);
+    ubxFeed(b);
+  }
+  if (ack_ == Ack::Waiting && millis() - ackSentMs_ >= UBX_ACK_TIMEOUT_MS) {
+    SZ_LOGWF("GNSS UBX ACK-TIMEOUT (0x%02X/0x%02X)", ackCls_, ackId_);
+    ack_ = Ack::Failed;
+    ubxFails_++;
+  }
+  if (configured_ && ack_ == Ack::Failed) {
+    ack_ = Ack::None;
+    SZ_LOGW("GNSS zmiana meas rate NIEUDANA (logowanie dalej po staremu)");
   }
   // Wyzwalaczem jest commit RMC: TinyGPS++ commituje tam jednocześnie pozycję
   // i prędkość (VTG nie jest parsowane), więc para jest spójna z jednej epoki.
@@ -32,12 +45,79 @@ bool Gnss::consumeNewSample() {
   return s;
 }
 
+// Jeden krok automatu na wywołanie; nigdy nie czeka. Bajty odbiera poll().
 void Gnss::maintain(unsigned long nowMs) {
-  if (configured_) return;
-  if (nowMs - lastAttempt_ < 5000) return;
-  lastAttempt_ = nowMs;
-  SZ_LOGI("GNSS proba konfiguracji...");
-  attemptConfigure();
+  switch (step_) {
+    case Step::Idle:
+      if (configured_ || nowMs - lastAttempt_ < 5000) return;
+      lastAttempt_ = nowMs;
+      SZ_LOGI("GNSS proba konfiguracji, krok 1/5 - czekam na NMEA @9600...");
+      waitForData(Step::Data9600, nowMs);
+      return;
+
+    case Step::Data9600:
+      if (dataFlows()) {
+        SZ_LOGI("GNSS dane @9600 OK, krok 2/5 - CFG-RATE 2000ms (spoczynek 0.5Hz)...");
+        ubxSetRate(2000);
+        step_ = Step::RateAck;
+      } else if (nowMs - stepMs_ >= DATA_TIMEOUT_MS) {
+        // Moduł mógł wstać z ZAPISANĄ konfiguracją (115200) po poprzednim restarcie.
+        SZ_LOGI("GNSS brak danych @9600 - probuje @115200 (zapisana konfiguracja?)...");
+        setHostBaud(115200);
+        waitForData(Step::Data115200, nowMs);
+      }
+      return;
+
+    case Step::Data115200:
+      if (dataFlows()) {
+        SZ_LOGI("GNSS modul ma zapisana konfiguracje, przejmuje @115200");
+        finishConfigure();
+      } else if (nowMs - stepMs_ >= DATA_TIMEOUT_MS) {
+        SZ_LOGE("GNSS BRAK DANYCH @9600 i @115200. Sprawdz: TX modulu->GPIO44, "
+                "RX modulu->GPIO43, VCC 3V3, GND.");
+        abortConfigure();
+      }
+      return;
+
+    case Step::RateAck:
+      if (ack_ == Ack::Waiting) return;
+      if (ack_ != Ack::Ok) return abortConfigure();
+      SZ_LOGI("GNSS krok 3/5 - CFG-PRT 115200...");
+      ubxSetUart(115200);
+      step_ = Step::UartAck;
+      return;
+
+    case Step::UartAck:
+      if (ack_ == Ack::Waiting) return;
+      if (ack_ != Ack::Ok) return abortConfigure();
+      stepMs_ = nowMs;
+      step_ = Step::UartSettle;
+      return;
+
+    case Step::UartSettle:
+      if (nowMs - stepMs_ < UART_SETTLE_MS) return;  // odbiornik przełącza UART
+      setHostBaud(115200);
+      SZ_LOGI("GNSS krok 4/5 - weryfikacja danych @115200...");
+      waitForData(Step::Verify, nowMs);
+      return;
+
+    case Step::Verify:
+      if (dataFlows()) {
+        SZ_LOGI("GNSS krok 5/5 - CFG-CFG zapis do flash...");
+        ubxSave();
+        step_ = Step::SaveAck;
+      } else if (nowMs - stepMs_ >= DATA_TIMEOUT_MS) {
+        SZ_LOGW("GNSS BRAK DANYCH @115200 - wracam na 9600");
+        abortConfigure();
+      }
+      return;
+
+    case Step::SaveAck:
+      if (ack_ == Ack::Waiting) return;
+      if (ack_ != Ack::Ok) SZ_LOGW("GNSS zapis WARN - jade dalej, konfiguracja w RAM");
+      finishConfigure();
+      return;
+  }
 }
 
 bool Gnss::hasFix() {
@@ -138,83 +218,40 @@ void Gnss::updateAdaptiveRate(float kmh) {
   rateHz_ = core::gnssBandRateHz(band_);
   logIntervalMs_ = core::gnssBandIntervalMs(band_);
   SZ_LOGIF("GNSS pasmo -> b%d, interwal %lums", band_, logIntervalMs_);
-  if (configured_) {
-    if (!ubxSetRate((uint16_t)logIntervalMs_)) {
-      SZ_LOGW("GNSS zmiana meas rate NIEUDANA (logowanie dalej po staremu)");
-    }
-  }
+  if (configured_) ubxSetRate((uint16_t)logIntervalMs_);
 }
 
 // ---------- autokonfiguracja ----------
 
-bool Gnss::attemptConfigure() {
-  SZ_LOGI("GNSS krok 1/5 - czekam na NMEA @9600...");
-  if (!waitForData(8000, "9600")) {
-    // Moduł mógł wstać z ZAPISANĄ konfiguracją (115200) po poprzednim restarcie.
-    SZ_LOGI("GNSS brak danych @9600 - probuje @115200 (zapisana konfiguracja?)...");
-    Serial0.updateBaudRate(115200);
-    baud_ = 115200;
-    if (waitForData(8000, "115200")) {
-      SZ_LOGI("GNSS modul ma zapisana konfiguracje, przejmuje @115200");
-      ubxSetRate(2000);  // upewnij sie, ze spoczynek = 0.5 Hz
-      configured_ = true;
-      SZ_LOGI("GNSS KONFIGURACJA OK (przejeta @115200, rate=2000ms)");
-      return true;
-    }
-    Serial0.updateBaudRate(9600);
-    baud_ = 9600;
-    SZ_LOGE("GNSS BRAK DANYCH @9600 i @115200. Sprawdz: TX modulu->GPIO44, "
-            "RX modulu->GPIO43, VCC 3V3, GND.");
-    return false;
-  }
-  SZ_LOGIF("GNSS dane @9600 OK (chars=%lu)", (unsigned long)gps_.charsProcessed());
-
-  SZ_LOGI("GNSS krok 2/5 - CFG-RATE 2000ms (spoczynek 0.5Hz)...");
-  if (!ubxSetRate(2000)) return false;
-
-  SZ_LOGI("GNSS krok 3/5 - CFG-PRT 115200...");
-  if (!ubxSetUart(115200)) return false;
-  Serial0.flush();
-  delay(120);  // daj odbiornikowi czas na przelaczenie UART
-  Serial0.updateBaudRate(115200);
-  baud_ = 115200;
-  SZ_LOGI("GNSS host UART -> 115200");
-
-  SZ_LOGI("GNSS krok 4/5 - weryfikacja danych @115200...");
-  if (!waitForData(8000, "115200")) {
-    SZ_LOGW("GNSS BRAK DANYCH @115200 - wracam na 9600");
-    Serial0.updateBaudRate(9600);
-    baud_ = 9600;
-    return false;
-  }
-
-  SZ_LOGI("GNSS krok 5/5 - CFG-CFG zapis do flash...");
-  if (!ubxSave()) {
-    SZ_LOGW("GNSS zapis WARN - jade dalej, konfiguracja w RAM");
-  }
-  configured_ = true;
-  SZ_LOGI("GNSS KONFIGURACJA OK (baud=115200, rate=2000ms)");
-  return true;
+void Gnss::waitForData(Step step, unsigned long nowMs) {
+  step_ = step;
+  stepMs_ = nowMs;
+  stepChars_ = gps_.charsProcessed();
 }
 
-bool Gnss::waitForData(unsigned long timeoutMs, const char* tag) {
-  uint32_t startChars = gps_.charsProcessed();
-  unsigned long t0 = millis();
-  while (millis() - t0 < timeoutMs) {
-    while (Serial0.available()) {
-      gps_.encode((char)Serial0.read());
-    }
-    if (gps_.charsProcessed() - startChars > 100) {
-      SZ_LOGIF("GNSS NMEA plynie @%s (+%lu chars)", tag,
-               (unsigned long)(gps_.charsProcessed() - startChars));
-      return true;
-    }
-    yield();
-  }
-  SZ_LOGWF("GNSS timeout @%s (chars=%lu, przybylo %lu)", tag,
-           (unsigned long)gps_.charsProcessed(),
-           (unsigned long)(gps_.charsProcessed() - startChars));
-  return false;
+bool Gnss::dataFlows() const { return gps_.charsProcessed() - stepChars_ > 100; }
+
+void Gnss::setHostBaud(long baud) {
+  Serial0.flush();
+  Serial0.updateBaudRate(baud);
+  baud_ = baud;
+  SZ_LOGIF("GNSS host UART -> %ld", baud);
+}
+
+void Gnss::abortConfigure() {
+  ack_ = Ack::None;
+  step_ = Step::Idle;
+  if (baud_ != 9600) setHostBaud(9600);
+}
+
+void Gnss::finishConfigure() {
+  ack_ = Ack::None;
+  step_ = Step::Idle;
+  configured_ = true;
+  // W trakcie konfiguracji pomiary płyną, więc pasmo mogło się już zmienić;
+  // przejęty moduł może mieć też inną częstotliwość niż spoczynkowa.
+  ubxSetRate((uint16_t)logIntervalMs_);
+  SZ_LOGIF("GNSS KONFIGURACJA OK (baud=%ld, rate=%lums)", baud_, logIntervalMs_);
 }
 
 void Gnss::ubxWrite(uint8_t cls, uint8_t id, const uint8_t* pl, uint16_t len) {
@@ -233,97 +270,80 @@ void Gnss::ubxWrite(uint8_t cls, uint8_t id, const uint8_t* pl, uint16_t len) {
   for (uint16_t i = 0; i < len; i++) out(pl[i]);
   Serial0.write(ckA);
   Serial0.write(ckB);
-  Serial0.flush();
+  ackCls_ = cls;
+  ackId_ = id;
+  ackSentMs_ = millis();
+  ack_ = Ack::Waiting;
   SZ_LOGDF("GNSS UBX tx cls=0x%02X id=0x%02X len=%u ck=%02X%02X", cls, id, len, ckA, ckB);
 }
 
-bool Gnss::ubxWaitAck(uint8_t cls, uint8_t id, unsigned long timeoutMs) {
-  enum { S_SYNC1, S_SYNC2, S_CLS, S_ID, S_L1, S_L2, S_PL, S_CKA, S_CKB } st = S_SYNC1;
-  uint8_t c2 = 0, i2 = 0, ckA = 0, ckB = 0, rckA = 0, rckB = 0;
-  uint16_t ln = 0, idx = 0;
-  uint8_t pl[8] = {0};
-  unsigned long t0 = millis();
-  auto step = [&](uint8_t b) {
-    ckA += b;
-    ckB += ckA;
-  };
-  while (millis() - t0 < timeoutMs) {
-    while (Serial0.available()) {
-      uint8_t b = (uint8_t)Serial0.read();
-      switch (st) {
-        case S_SYNC1:
-          if (b == 0xB5) st = S_SYNC2;
-          break;
-        case S_SYNC2:
-          st = (b == 0x62) ? S_CLS : (b == 0xB5 ? S_SYNC2 : S_SYNC1);
-          break;
-        case S_CLS:
-          c2 = b;
-          ckA = 0;
-          ckB = 0;
-          step(b);
-          st = S_ID;
-          break;
-        case S_ID:
-          i2 = b;
-          step(b);
-          st = S_L1;
-          break;
-        case S_L1:
-          ln = b;
-          step(b);
-          st = S_L2;
-          break;
-        case S_L2:
-          ln |= ((uint16_t)b << 8);
-          step(b);
-          idx = 0;
-          st = S_PL;
-          break;
-        case S_PL:
-          step(b);
-          if (idx < sizeof(pl)) pl[idx] = b;
-          idx++;
-          if (idx >= ln) st = S_CKA;
-          break;
-        case S_CKA:
-          rckA = b;
-          st = S_CKB;
-          break;
-        case S_CKB:
-          rckB = b;
-          if (ckA == rckA && ckB == rckB && ln >= 2 && pl[0] == cls && pl[1] == id) {
-            if (c2 == 0x05 && i2 == 0x01) {
-              SZ_LOGIF("GNSS UBX ACK (0x%02X/0x%02X)", cls, id);
-              return true;
-            }
-            if (c2 == 0x05 && i2 == 0x00) {
-              SZ_LOGWF("GNSS UBX NAK (0x%02X/0x%02X)", cls, id);
-              ubxFails_++;
-              return false;
-            }
-          }
-          st = S_SYNC1;
-          break;
-      }
-    }
-    yield();
+// Parser ramek UBX, bajt po bajcie; interesują nas tylko ACK-ACK i ACK-NAK
+// na ostatnio wysłaną komendę.
+void Gnss::ubxFeed(uint8_t b) {
+  UbxRx& rx = ubxRx_;
+  if (rx.pos >= 2 && rx.pos < 6u + rx.len) {  // suma: klasa, id, długość, dane
+    rx.ckA += b;
+    rx.ckB += rx.ckA;
   }
-  SZ_LOGWF("GNSS UBX ACK-TIMEOUT (0x%02X/0x%02X)", cls, id);
-  ubxFails_++;
-  return false;
+  switch (rx.pos) {
+    case 0:
+      if (b == 0xB5) rx.pos = 1;
+      return;
+    case 1:
+      if (b == 0x62) {
+        rx = UbxRx();
+        rx.pos = 2;
+      } else {
+        rx.pos = b == 0xB5 ? 1 : 0;
+      }
+      return;
+    case 2: rx.cls = b; break;
+    case 3: rx.id = b; break;
+    case 4: rx.len = b; break;
+    case 5:
+      rx.len |= (uint16_t)b << 8;
+      if (rx.len > UBX_RX_MAX_LEN) {  // to nie ramka, tylko śmieci
+        rx.pos = 0;
+        return;
+      }
+      break;
+    default:
+      if (rx.pos < 6u + rx.len) {
+        const uint16_t index = rx.pos - 6;
+        if (index < sizeof(rx.payload)) rx.payload[index] = b;
+      } else if (rx.pos == 6u + rx.len) {
+        rx.rckA = b;
+      } else {
+        if (rx.ckA == rx.rckA && rx.ckB == b) ubxHandleFrame();
+        rx.pos = 0;
+        return;
+      }
+  }
+  rx.pos++;
 }
 
-bool Gnss::ubxSetRate(uint16_t measMs) {
+void Gnss::ubxHandleFrame() {
+  if (ubxRx_.cls != 0x05 || ubxRx_.len < 2 || ack_ != Ack::Waiting) return;
+  if (ubxRx_.payload[0] != ackCls_ || ubxRx_.payload[1] != ackId_) return;
+  if (ubxRx_.id == 0x01) {
+    SZ_LOGIF("GNSS UBX ACK (0x%02X/0x%02X)", ackCls_, ackId_);
+    ack_ = Ack::Ok;
+  } else {
+    SZ_LOGWF("GNSS UBX NAK (0x%02X/0x%02X)", ackCls_, ackId_);
+    ack_ = Ack::Failed;
+    ubxFails_++;
+  }
+}
+
+void Gnss::ubxSetRate(uint16_t measMs) {
   uint8_t pl[6] = {(uint8_t)(measMs & 0xFF), (uint8_t)(measMs >> 8),
                    0x01, 0x00,  // navRate = 1
                    0x01, 0x00};  // timeRef = GPS
   SZ_LOGDF("GNSS CFG-RATE meas=%ums...", measMs);
   ubxWrite(0x06, 0x08, pl, sizeof(pl));
-  return ubxWaitAck(0x06, 0x08, 1000);
 }
 
-bool Gnss::ubxSetUart(uint32_t baud) {
+void Gnss::ubxSetUart(uint32_t baud) {
   uint8_t pl[20] = {
       0x01, 0x00,  // portID = UART1
       0x00, 0x00,  // txReady
@@ -337,22 +357,11 @@ bool Gnss::ubxSetUart(uint32_t baud) {
   };
   SZ_LOGDF("GNSS CFG-PRT baud=%lu...", (unsigned long)baud);
   ubxWrite(0x06, 0x00, pl, sizeof(pl));
-  return ubxWaitAck(0x06, 0x00, 1000);
 }
 
-bool Gnss::ubxSave() {
+void Gnss::ubxSave() {
   uint8_t pl[12] = {0x00, 0x00, 0x00, 0x00,  // clearMask = nic
                     0x1F, 0x1F, 0x00, 0x00,  // saveMask = wszystko
                     0x00, 0x00, 0x00, 0x00};  // loadMask = nic
   ubxWrite(0x06, 0x09, pl, sizeof(pl));
-  return ubxWaitAck(0x06, 0x09, 1000);
-}
-
-bool Gnss::setRateMs(uint16_t ms) {
-  logIntervalMs_ = ms;
-  if (!configured_) {
-    SZ_LOGW("GNSS setRateMs - brak konfiguracji, tylko interwal logowania");
-    return false;
-  }
-  return ubxSetRate(ms);
 }

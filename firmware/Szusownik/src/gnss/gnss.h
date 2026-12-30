@@ -23,16 +23,16 @@ struct GnssSampleQuality {
 //   9600 default -> wykryj NMEA -> CFG-RATE 2000 ms (spoczynek) ->
 //   CFG-PRT 115200 -> weryfikacja danych -> CFG-CFG zapis do flash.
 // Potem pomiar (meas rate) jest przełączany dynamicznie wg pasma prędkości
-// (ta sama tabelka co zapis). Każda komenda UBX czeka na ACK/NAK i wszystko
-// jest logowane na Serial do debugowania.
+// (ta sama tabelka co zapis). Nic tu nie blokuje pętli głównej: konfiguracja to
+// automat (jeden krok na maintain()), a ACK/NAK wyłapuje poll() obok NMEA, więc
+// czekanie na potwierdzenie nie gubi pomiarów. Wszystko jest logowane na Serial.
 class Gnss {
  public:
   bool begin(long baud = 9600);
   void poll();
-  void maintain(unsigned long nowMs);  // próba konfiguracji co 5 s aż do skutku
+  void maintain(unsigned long nowMs);  // krok konfiguracji; próba co 5 s aż do skutku
   bool isConfigured() const { return configured_; }
   long baud() const { return baud_; }
-  bool setRateMs(uint16_t ms);  // ręczna zmiana meas rate (też do testów)
   bool hasFix();
   GnssSampleQuality sampleQuality();
   // Pola do linii statusu (DBG) i zdarzen.
@@ -71,11 +71,37 @@ class Gnss {
   static int bandOf(float kmh);
   static unsigned long bandIntervalMs(int band);
   void updateAdaptiveRate(float kmh);
-  bool attemptConfigure();
-  bool waitForData(unsigned long timeoutMs, const char* tag);
+
+  static constexpr unsigned long DATA_TIMEOUT_MS = 8000;
+  static constexpr unsigned long UBX_ACK_TIMEOUT_MS = 1000;
+  static constexpr unsigned long UART_SETTLE_MS = 120;
+  static constexpr uint16_t UBX_RX_MAX_LEN = 256;
+
+  enum class Step { Idle, Data9600, Data115200, RateAck, UartAck, UartSettle, Verify, SaveAck };
+  enum class Ack { None, Waiting, Ok, Failed };
+  struct UbxRx {
+    uint16_t pos = 0;  // indeks następnego bajtu ramki (0 = szukamy 0xB5)
+    uint16_t len = 0;
+    uint8_t cls = 0, id = 0, ckA = 0, ckB = 0, rckA = 0;
+    uint8_t payload[2] = {0, 0};
+  };
+  Step step_ = Step::Idle;
+  unsigned long stepMs_ = 0;
+  uint32_t stepChars_ = 0;
+  Ack ack_ = Ack::None;
+  uint8_t ackCls_ = 0, ackId_ = 0;
+  unsigned long ackSentMs_ = 0;
+  UbxRx ubxRx_;
+
+  void waitForData(Step step, unsigned long nowMs);
+  bool dataFlows() const;
+  void setHostBaud(long baud);
+  void abortConfigure();
+  void finishConfigure();
   void ubxWrite(uint8_t cls, uint8_t id, const uint8_t* pl, uint16_t len);
-  bool ubxWaitAck(uint8_t cls, uint8_t id, unsigned long timeoutMs);
-  bool ubxSetRate(uint16_t measMs);
-  bool ubxSetUart(uint32_t baud);
-  bool ubxSave();
+  void ubxFeed(uint8_t b);
+  void ubxHandleFrame();
+  void ubxSetRate(uint16_t measMs);
+  void ubxSetUart(uint32_t baud);
+  void ubxSave();
 };

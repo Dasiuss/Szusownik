@@ -188,7 +188,8 @@ wysłaniu całego burstu Szusownik czeka na `'K'` (potwierdzenie trasy) przez
 trzymanego bloba; tożsamością jest sam CRC32, także dla pustej trasy (CLEAR):
 flaga `hasRoute` jest dla niej fałszywa, więc **nie** bramkuje potwierdzenia.
 `'K'` liczy się tylko od **sparowanego** Huda (porównanie MAC-a nadawcy), więc po
-przypisaniu innego odbiornika stary CRC nie zablokuje wysyłki.
+przypisaniu innego odbiornika stary CRC nie zablokuje wysyłki. Trasa odrzucona
+przy dekodowaniu nie zmienia tej, którą HudRekaw już pokazuje.
 
 Podmiana trasy w trakcie wysyłki (`setRoute`, np. na krótszą albo CLEAR) przerywa
 bieżący burst i przelicza liczbę chunków — dalej leci już nowy blob, a długość

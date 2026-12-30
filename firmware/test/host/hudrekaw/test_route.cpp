@@ -33,6 +33,19 @@ TEST_CASE("HudRekaw route: golden blob dekoduje sie") {
   REQUIRE(route.steps[1].kind == ROUTE_KIND_LIFT);
 }
 
+TEST_CASE("HudRekaw route: odrzucony blob nie zmienia poprzedniej trasy") {
+  HudRoute route;
+  REQUIRE(hudRouteDecode(kGolden, sizeof(kGolden), &route));
+  uint8_t corrupt[sizeof(kGolden)];
+  for (size_t i = 0; i < sizeof(kGolden); i++) corrupt[i] = kGolden[i];
+  corrupt[20] ^= 0xFF;
+  REQUIRE_FALSE(hudRouteDecode(corrupt, sizeof(corrupt), &route));
+  REQUIRE_FALSE(hudRouteDecode(kGolden, 5, &route));
+  REQUIRE(route.valid);
+  REQUIRE(route.pointCount == 6);
+  REQUIRE(std::string(hudRouteStepLabel(route, 1)) == "Gaislachkogl");
+}
+
 TEST_CASE("HudRekaw route: uszkodzony CRC odrzucony") {
   uint8_t corrupt[sizeof(kGolden)];
   for (size_t i = 0; i < sizeof(kGolden); i++) corrupt[i] = kGolden[i];

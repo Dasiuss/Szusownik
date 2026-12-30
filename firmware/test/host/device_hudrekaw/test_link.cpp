@@ -104,9 +104,7 @@ TEST_CASE("HudRekaw link: po starcie zglasza pusta trase, po odebraniu jej CRC")
           Bytes{HUD_PKT_ROUTE_CONFIRM, 1, 0xf9, 0x8e, 0xea, 0x26, 1, 0});
 }
 
-// Znany, nienaprawiony problem: nieudane dekodowanie nadpisuje trasę na ekranie.
-// [!shouldfail] zaczerwieni zestaw po naprawie; wtedy trzeba zdjąć znacznik.
-TEST_CASE("HudRekaw link: uszkodzona trasa nie psuje poprzedniej", "[!shouldfail]") {
+TEST_CASE("HudRekaw link: uszkodzona trasa nie psuje poprzedniej") {
   Rig rig;
   rig.route(ROUTE);
   REQUIRE(rig.link.takeRouteDirty());
