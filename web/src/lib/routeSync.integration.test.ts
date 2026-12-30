@@ -78,6 +78,18 @@ describe("wysyłka trasy przez BLE", () => {
     expect(after.routeCrc).toBe(empty.crc);
   });
 
+  it("nie bierze potwierdzenia poprzedniej trasy za odpowiedź na nową", async () => {
+    installFakeBluetooth(new DeviceEmulator({ files: [], answerDelayMs: 80 }));
+    const ble = new SzusownikBle();
+    await ble.connect();
+    const encoded = encodeRoute(sampleRoute());
+    expect(await ble.sendRoute(encoded.bytes)).toMatch(/^route ok /);
+    const corrupted = encoded.bytes.slice();
+    corrupted[corrupted.length - 1] ^= 0xff;
+    expect(await ble.sendRoute(corrupted)).toMatch(/^route err /);
+    expect(await ble.sendRoute(encoded.bytes)).toMatch(/^route ok /);
+  });
+
   it("raportuje błąd, gdy CRC bloba się nie zgadza", async () => {
     installFakeBluetooth(new DeviceEmulator({ files: [] }));
     const ble = new SzusownikBle();

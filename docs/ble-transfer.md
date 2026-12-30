@@ -399,7 +399,16 @@ Decyzje względem pierwotnej granicy funkcjonalnej:
   `DeviceDisconnectedError`. `DeviceProvider` wraca wtedy do stanu rozłączonego,
   więc panel trasy pokazuje podpowiedź offline z przyciskiem, a nie surowy
   `DOMException` z Web Bluetooth. Jawny `disconnect()` z PWA tego zdarzenia nie
-  wysyła — nie udajemy awarii łącza.
+  wysyła — nie udajemy awarii łącza. Trwające pobieranie kończy się od razu
+  (2026-12-30; wcześniej czekało na limit 120 s i blokowało „Pobierz dane" po
+  ponownym połączeniu): pobrane pliki zostają, reszta kolejki wraca przy
+  następnym połączeniu.
+- **STATUS poprzedniej komendy** (2026-12-30): urządzenie wykonuje komendę dopiero
+  w pętli głównej, więc pierwszy odczyt STATUS może nieść starą odpowiedź. PWA
+  czeka na odpowiedź z wartością, którą wysłała (`SET*`), albo z CRC wysłanej
+  trasy, a błąd identyczny ze STATUS sprzed komendy uznaje za stary do upływu
+  limitu 2 s. Trasa jest wysłana tylko przy `route ok` i zgodnym `routeCrc`
+  w INFO.
 - **Widoczność plików przez `.meta`** (2026-09-26): `countCsv`/`listCsv` listują
   wyłącznie CSV z plikiem towarzyszącym `<nazwa>.csv.meta`, który powstaje po
   potwierdzonym ruchu (`docs/wymagania-ESP.md` §7). Pliki postojowe, w tym

@@ -105,6 +105,8 @@ export interface EmulatorOptions {
    * które zdejmuje komendy z kolejki dopiero w pętli głównej.
    */
   answerDelayMs?: number;
+  /** Łącze pada po pierwszej ramce tego pliku (`gattserverdisconnected`). */
+  dropLinkInFile?: string;
 }
 
 const textEncoder = new TextEncoder();
@@ -495,13 +497,17 @@ export class DeviceEmulator {
       const blobView = toDataView(blob);
       const stored = blobView.getUint32(totalLen - 4, true);
       const computed = crc32(blob.subarray(0, totalLen - 4));
-      if (stored === computed) {
-        this.routeCrc = stored;
-        this.routePoints = blobView.getUint16(10, true);
-        this.setStatus(`route ok crc=${crcHex(stored)} points=${this.routePoints}`);
-      } else {
-        this.setStatus(`route err crc=${crcHex(stored)}`);
-      }
+      const commit = () => {
+        if (stored === computed) {
+          this.routeCrc = stored;
+          this.routePoints = blobView.getUint16(10, true);
+          this.setStatus(`route ok crc=${crcHex(stored)} points=${this.routePoints}`);
+        } else {
+          this.setStatus(`route err crc=${crcHex(stored)}`);
+        }
+      };
+      if (this.options.answerDelayMs) setTimeout(commit, this.options.answerDelayMs);
+      else commit();
     }
   }
 
@@ -624,6 +630,11 @@ export class DeviceEmulator {
     while (this.nextSent <= transfer.endSeq && this.nextSent - this.acked < SZ_BLE_WINDOW) {
       this.deliver(this.nextSent);
       this.nextSent++;
+      if (this.options.dropLinkInFile === transfer.file.name) {
+        this.transfer = null;
+        this.disconnectGatt();
+        return;
+      }
       if (readErrorFrames !== null && this.nextSent >= readErrorFrames) {
         this.setStatus(`${SZ_ERR_READ} ${transfer.file.name}`);
         this.transfer = null;

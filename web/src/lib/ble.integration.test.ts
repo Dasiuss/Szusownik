@@ -408,6 +408,29 @@ describe("ustawienia urządzenia", () => {
   });
 });
 
+describe("łącze zerwane w trakcie pobierania", () => {
+  it("kończy od razu, zachowuje pobrane pliki i zostawia resztę na później", async () => {
+    const names = ["20260115_100000.csv", "20260115_100100.csv", "20260115_100200.csv"];
+    const files = names.map((name, index) => file(name, syntheticDescentCsv(30, index * 60)));
+    // Po pierwszym pliku urządzenie milknie w połowie drugiego.
+    const emulator = new DeviceEmulator({ files, dropLinkInFile: names[1] });
+    useEmulator(emulator);
+    const ble = new SzusownikBle();
+    await ble.connect();
+    const started = Date.now();
+    const { result } = await syncAll(ble);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(result.done.map((entry) => entry.name)).toEqual([`/${names[0]}`]);
+    expect(result.transient.map((entry) => entry.name)).toEqual([names[1], names[2]]);
+
+    useEmulator(new DeviceEmulator({ files }));
+    const again = new SzusownikBle();
+    await again.connect();
+    const retry = await syncAll(again);
+    expect(retry.result.done.map((entry) => entry.name)).toEqual([`/${names[1]}`, `/${names[2]}`]);
+  });
+});
+
 describe("urządzenie odpowiadające z opóźnieniem", () => {
   // Komenda czeka w kolejce firmware na obieg pętli głównej; dłużej niż jeden
   // odstęp odpytywania STATUS w PWA (50 ms).
@@ -437,15 +460,26 @@ describe("urządzenie odpowiadające z opóźnieniem", () => {
     expect((await ble.setVolume("low", 20)).low).toBe(20);
   });
 
-  // Znany, nienaprawiony problem z audytu: suwak cofa się, bo PWA przyjmuje
-  // odpowiedź na poprzednią zmianę. Po naprawie ten test zaczerwieni zestaw —
-  // wtedy zamień `it.fails` na `it`.
-  it.fails("kolejna zmiana ustawienia nie zwraca poprzedniej wartości", async () => {
+  it("kolejna zmiana ustawienia nie zwraca poprzedniej wartości", async () => {
     useEmulator(new DeviceEmulator({ files: [], answerDelayMs }));
     const ble = new SzusownikBle();
     await ble.connect();
     await ble.setVolume("low", 20);
     expect((await ble.setVolume("low", 35)).low).toBe(35);
+    await ble.setFrequency("long", 700);
+    expect((await ble.setFrequency("long", 800)).long).toBe(800);
+    await ble.setTiming("gap", 50);
+    expect((await ble.setTiming("gap", 60)).gap).toBe(60);
+    await ble.setMinBeepKmh(70);
+    expect(await ble.setMinBeepKmh(80)).toBe(80);
+  });
+
+  it("stary błąd poprzedniej komendy nie psuje kolejnego ustawienia", async () => {
+    useEmulator(new DeviceEmulator({ files: [], answerDelayMs, pairDevices: 0 }));
+    const ble = new SzusownikBle();
+    await ble.connect();
+    expect(await ble.pairHud()).toBe("err:pair-none");
+    expect((await ble.setVolume("low", 20)).low).toBe(20);
   });
 });
 

@@ -166,11 +166,7 @@ test("parowanie HUD: brak wyświetlacza w zasięgu daje czytelny komunikat", asy
   await expect(page.getByText(/Nie znaleziono HUD-a w zasięgu/)).toBeVisible();
 });
 
-// --- Znane, nienaprawione problemy z audytu ---
-// Testy opisują poprawne zachowanie. `test.fail` zaczerwieni zestaw po naprawie;
-// wtedy zamień je na zwykłe `test`.
-
-test.fail("trasa odrzucona przez urządzenie pokazuje błąd", async ({ page }) => {
+test("trasa odrzucona przez urządzenie pokazuje błąd", async ({ page }) => {
   await page.addInitScript(deviceInitScript, withoutFiles({ rejectRoute: true }));
   await page.goto("./#/urzadzenie");
   await connectInSettings(page);
@@ -179,7 +175,7 @@ test.fail("trasa odrzucona przez urządzenie pokazuje błąd", async ({ page }) 
   await expect(page.locator(".map-route-sync")).toContainText("Urządzenie odrzuciło trasę", { timeout: 3000 });
 });
 
-test.fail("kolejna zmiana suwaka nie cofa się do poprzedniej wartości", async ({ page }) => {
+test("kolejna zmiana suwaka nie cofa się do poprzedniej wartości", async ({ page }) => {
   await page.addInitScript(deviceInitScript, withoutFiles({ answerDelayMs: 80 }));
   await page.goto("./#/urzadzenie");
   await connectInSettings(page);
@@ -192,9 +188,7 @@ test.fail("kolejna zmiana suwaka nie cofa się do poprzedniej wartości", async 
   await expect(slider.locator("strong")).toHaveText("35%", { timeout: 1000 });
 });
 
-// Pobieranie nie zauważa zerwania łącza i czeka na limit 120 s; do tego czasu
-// „Pobierz dane" po ponownym połączeniu nic nie robi.
-test.fail("po zerwaniu łącza i ponownym połączeniu plik da się od razu pobrać", async ({ page }) => {
+test("po zerwaniu łącza i ponownym połączeniu plik da się od razu pobrać", async ({ page }) => {
   await page.addInitScript(deviceInitScript, withFile({ dropLinkAfterFrames: 1 }));
   await page.goto("./");
   await expect(page.locator(".run-card").first()).toBeVisible();

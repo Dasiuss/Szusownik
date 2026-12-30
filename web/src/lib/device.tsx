@@ -59,7 +59,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   const bleRef = useRef<SzusownikBle | null>(null);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttempted = useRef(false);
-  const downloadingRef = useRef(false);
+  /** Trwające pobieranie i klient, do którego należy (stary po zerwaniu łącza). */
+  const downloadRef = useRef<{ client: SzusownikBle; task: Promise<void> } | null>(null);
   const infoRef = useRef<DeviceInfo | null>(null);
   const desiredRouteRef = useRef<RouteBlob | null>(null);
   const hasDesiredRouteRef = useRef(false);
@@ -188,11 +189,11 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     }
     // Trasa i transfer plików dzielą ten sam GATT i tę samą pętlę urządzenia
     // (commit trasy robi skan SD). Nie wysyłamy trasy równolegle z pobieraniem.
-    if (downloadingRef.current) {
+    const client = bleRef.current;
+    if (client && downloadRef.current?.client === client) {
       routeDirtyRef.current = true;
       return;
     }
-    const client = bleRef.current;
     if (!client) {
       setRouteSync("offline");
       return;
@@ -210,9 +211,15 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       try {
         const status = await client.sendRoute(target.bytes);
         const fresh = await client.readInfo();
+        if (bleRef.current !== client) {
+          routeDirtyRef.current = true; // łącze już inne albo żadne — oceń od nowa
+          return;
+        }
         infoRef.current = fresh;
         setInfo(fresh);
-        if (status.startsWith("err:")) {
+        // Sukces to wyłącznie `route ok` i ta trasa w INFO; `route err`, inny
+        // błąd albo cisza oznaczają, że urządzenie jej nie ma.
+        if (!status.startsWith("route ok ") || fresh.routeCrc !== target.crc) {
           setRouteSyncError(`Urządzenie odrzuciło trasę (${status})`);
           setRouteSync("error");
         } else {
@@ -220,6 +227,10 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           setRouteSync("sent");
         }
       } catch (caught) {
+        if (bleRef.current !== client) {
+          routeDirtyRef.current = true;
+          return;
+        }
         if (caught instanceof DeviceDisconnectedError) {
           // Łącze padło w trakcie wysyłki (zdarzenie mogło jeszcze nie dojść).
           forgetConnection();
@@ -271,23 +282,33 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
 
   async function downloadPending() {
     const client = bleRef.current;
-    if (!client || pendingFiles.length === 0 || downloadingRef.current) return;
-    downloadingRef.current = true;
+    if (!client || pendingFiles.length === 0 || downloadRef.current?.client === client) return;
+    // Pobieranie z poprzedniego, zerwanego połączenia może jeszcze zapisywać to,
+    // co zdążyło odebrać.
+    const previous = downloadRef.current?.task;
+    const task = (async () => {
+      await previous;
+      await runDownload(client, pendingFiles);
+    })();
+    const current = { client, task };
+    downloadRef.current = current;
     setError(null);
     setState("downloading");
     setProgress(null);
+    await task;
+    if (downloadRef.current === current) downloadRef.current = null;
+    if (routeDirtyRef.current) void flushRoute();  // trasa odroczona na czas transferu
+  }
+
+  /** Nie rzuca. Stan połączenia zmienia tylko, gdy `client` jest nadal aktualny. */
+  async function runDownload(client: SzusownikBle, files: FileMeta[]) {
+    const isCurrent = () => bleRef.current === client;
     try {
       // Dokończ ewentualną wysyłkę trasy, zanim ruszy transfer plików.
       await routeIdleRef.current;
-      const { transient, corrupt } = await client.downloadFiles(pendingFiles, setProgress);
-      await materializeAll();
-      let recordSyncError: string | null = null;
-      try {
-        await syncGlobalRecord(client);
-      } catch (caught) {
-        if (caught instanceof DeviceDisconnectedError) throw caught;
-        recordSyncError = errorMessage(caught);
-      }
+      const { done, transient, corrupt } = await client.downloadFiles(files, (update) => {
+        if (isCurrent()) setProgress(update);
+      });
       // Trwale uszkodzone pliki zapamiętujemy, żeby nie wracały w każdej synchronizacji.
       for (const { meta, reason } of corrupt) {
         await db.ignoredFiles.put({
@@ -296,6 +317,18 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
           ignoredAt: new Date().toISOString(),
         });
       }
+      await materializeAll();
+      // Pobrane zjazdy pokazujemy także wtedy, gdy łącze padło w połowie kolejki.
+      if (done.length > 0) setDataRevision((revision) => revision + 1);
+      if (!isCurrent()) return;
+      let recordSyncError: string | null = null;
+      try {
+        await syncGlobalRecord(client);
+      } catch (caught) {
+        if (caught instanceof DeviceDisconnectedError) throw caught;
+        recordSyncError = errorMessage(caught);
+      }
+      if (!isCurrent()) return;
       setPendingFiles(transient);
       setProgress(null);
       const notices: string[] = [];
@@ -314,20 +347,18 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       }
       if (notices.length > 0) setError(notices.join(" "));
       setLastSyncAt(new Date().toISOString());
-      setDataRevision((revision) => revision + 1);
       setState("connected");
       armIdleTimer();
     } catch (caught) {
+      if (!isCurrent()) return;
       if (caught instanceof DeviceDisconnectedError) {
         forgetConnection();
         return;
       }
+      setProgress(null);
       setState("connected");
       setError(errorMessage(caught));
       armIdleTimer();
-    } finally {
-      downloadingRef.current = false;
-      if (routeDirtyRef.current) void flushRoute();  // trasa odroczona na czas transferu
     }
   }
 

@@ -266,6 +266,12 @@ function dvBytes(v: DataView): Uint8Array {
   return new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength));
 }
 
+/** CRC trasy (ostatnie 4 bajty bloba) w zapisie, którego firmware używa w STATUS. */
+function routeCrcHex(bytes: Uint8Array): string {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(bytes.length - 4, true).toString(16).toUpperCase().padStart(8, "0");
+}
+
 export class SzusownikBle {
   /** Wołane, gdy łącze padnie samo (np. urządzenie zostanie wyłączone). */
   onDisconnected: (() => void) | null = null;
@@ -431,6 +437,7 @@ export class SzusownikBle {
   async sendRoute(bytes: Uint8Array): Promise<string> {
     this.requireLink();
     if (!this.route) throw new Error("Brak charakterystyki trasy w urządzeniu");
+    const baseline = await this.readStatus();
     const total = bytes.length;
     let chunk = ROUTE_BLE_CHUNK;
     let offset = 0;
@@ -453,18 +460,27 @@ export class SzusownikBle {
         chunk = Math.max(16, Math.floor(take / 2));
       }
     }
-    return this.pollStatus(/^route /);
+    const crc = routeCrcHex(bytes);
+    return this.pollStatus(new RegExp(`^route (ok|err) crc=${crc}\\b`), SETTINGS_TIMEOUT_MS, baseline);
   }
 
   // Firmware konsumuje komendy w poll() w głównej pętli i dopiero wtedy
   // nadpisuje STATUS, więc odczyt zaraz po writeCtrl może zwrócić odpowiedź
-  // poprzedniej komendy. Czekamy na status pasujący do wzorca danej komendy.
-  private async pollStatus(pattern: RegExp, timeoutMs: number = SETTINGS_TIMEOUT_MS): Promise<string> {
+  // poprzedniej komendy. Wzorzec musi więc zawierać to, o co prosimy (wartość
+  // ustawienia, CRC trasy), a błąd identyczny ze STATUS sprzed komendy
+  // (`baseline`) jest stary, dopóki nie minie limit czasu.
+  private async pollStatus(
+    pattern: RegExp,
+    timeoutMs: number = SETTINGS_TIMEOUT_MS,
+    baseline = "",
+  ): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     let status = "";
     for (;;) {
       status = await this.readStatus();
-      if (pattern.test(status) || status.startsWith(SZ_ST_ERR)) return status;
+      const isError = status.startsWith(SZ_ST_ERR) || status.startsWith("route err ");
+      const stale = isError && status === baseline;
+      if (!stale && (pattern.test(status) || status.startsWith(SZ_ST_ERR))) return status;
       if (Date.now() >= deadline) return status;
       await new Promise((resolve) => setTimeout(resolve, SETTINGS_POLL_MS));
     }
@@ -504,8 +520,9 @@ export class SzusownikBle {
 
   private settingStatus(cmd: string, pattern: RegExp): Promise<string> {
     return this.queued(async () => {
+      const baseline = await this.readStatus();
       await this.writeCtrl(cmd);
-      return this.pollStatus(pattern);
+      return this.pollStatus(pattern, SETTINGS_TIMEOUT_MS, baseline);
     });
   }
 
@@ -563,7 +580,7 @@ export class SzusownikBle {
     const v = Math.max(0, Math.min(100, Math.round(value)));
     const status = await this.settingStatus(
       which === "low" ? `${SZ_CMD_SETVOL_LOW}${v}` : `${SZ_CMD_SETVOL_HIGH}${v}`,
-      /vol low=\d+ high=\d+/,
+      which === "low" ? new RegExp(`^vol low=${v} `) : new RegExp(`^vol low=\\d+ high=${v}$`),
     );
     return SzusownikBle.parseVolume(status);
   }
@@ -595,7 +612,7 @@ export class SzusownikBle {
     const v = Math.max(SZ_FREQ_MIN_HZ, Math.min(SZ_FREQ_MAX_HZ, Math.round(value)));
     const status = await this.settingStatus(
       which === "short" ? `${SZ_CMD_SETFREQ_SHORT}${v}` : `${SZ_CMD_SETFREQ_LONG}${v}`,
-      /freq short=\d+ long=\d+/,
+      which === "short" ? new RegExp(`^freq short=${v} `) : new RegExp(`^freq short=\\d+ long=${v}$`),
     );
     return SzusownikBle.parseFreq(status);
   }
@@ -622,7 +639,7 @@ export class SzusownikBle {
     }[which];
     const status = await this.settingStatus(
       `${command}${v}`,
-      /timing short=\d+ long=\d+ gap=\d+ interval=\d+/,
+      new RegExp(`^timing .*\\b${which}=${v}\\b`),
     );
     return SzusownikBle.parseTiming(status);
   }
@@ -630,7 +647,7 @@ export class SzusownikBle {
   /** Minimalna prędkość pikania (firmware 1.4+); wzór dla danej prędkości pozostaje bez zmian. */
   async setMinBeepKmh(value: number): Promise<number> {
     const v = Math.max(SZ_BEEP_MIN_KMH_MIN, Math.min(SZ_BEEP_MIN_KMH_MAX, Math.round(value)));
-    const status = await this.settingStatus(`${SZ_CMD_SETMINBEEP}${v}`, /beep min=\d+/);
+    const status = await this.settingStatus(`${SZ_CMD_SETMINBEEP}${v}`, new RegExp(`^beep min=${v}$`));
     return SzusownikBle.parseMinBeep(status);
   }
 
@@ -813,6 +830,7 @@ export class SzusownikBle {
         await chain;
         if (failed !== null) throw failed;
         if (finished && readerDone) break;
+        this.requireLink(); // zerwane łącze nie przyśle już ramek — nie czekaj na limit
         // Firmware może przerwać transfer (np. err:read) BEZ end markera. Zamiast
         // odpytywać STATUS bez przerwy (zabiera pasmo i nakłada się na zapisy
         // potwierdzeń), sięgamy po STATUS dopiero, gdy strumień ramek ucichł — w
@@ -1043,6 +1061,12 @@ export class SzusownikBle {
             updatedAt: new Date().toISOString(),
           });
           transient.push(meta);
+          if (caught instanceof DeviceDisconnectedError) {
+            // Bez łącza reszta kolejki i tak by padła. Pliki pobrane wcześniej
+            // są już zapisane; pozostałe wrócą przy następnym połączeniu.
+            transient.push(...queue.slice(fileIndex));
+            break;
+          }
         }
       }
     }
