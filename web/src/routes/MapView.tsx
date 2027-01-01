@@ -1104,7 +1104,7 @@ export default function MapView({ active, onLoadFailed }: { active: boolean; onL
         <button className={`map-icon-button${routeMode !== "idle" || route ? " map-icon-button-active" : ""}`} type="button" onClick={toggleRouteMode} aria-label={route ? "Wyczyść trasę" : "Wyznacz trasę"} title={route ? "Wyczyść trasę" : "Wyznacz trasę"}><Icon name="route" size={19} /></button>
         <button className={`map-icon-button${coverageActive ? " map-icon-button-active" : ""}`} type="button" onClick={() => setCoverageOn((on) => !on)} disabled={coverageDisabled} aria-label="Pokaż pokrycie tras" title="Pokaż pokrycie tras"><Icon name="ski-check" size={19} /></button>
       </div>
-      <button className="map-icon-button map-reset-view" type="button" onClick={resetView} disabled={!mapReady} aria-label="Przywróć widok początkowy" title="Przywróć widok początkowy"><Icon name="frame" size={19} /></button>
+      <button className="map-icon-button map-reset-view" type="button" onClick={resetView} disabled={!mapReady} aria-label="Przywróć widok początkowy" title="Przywróć widok początkowy"><Icon name="reset" size={19} /></button>
 
       {mapError && <div className="map-alert"><Icon name="x" size={16} /><span>{mapError}. Mapa może nie zawierać tras.</span><button className="map-alert-close" type="button" onClick={() => setMapError(null)} aria-label="Zamknij komunikat"><Icon name="x" size={15} /></button></div>}
       {!mapError && gpsError && <div className="map-alert"><Icon name="x" size={16} /><span>{gpsError}</span><button className="map-alert-close" type="button" onClick={() => setGpsError(null)} aria-label="Zamknij komunikat"><Icon name="x" size={15} /></button></div>}

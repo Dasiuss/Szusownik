@@ -1,4 +1,4 @@
-export type IconName = "activity" | "archive" | "bluetooth" | "chart-combined" | "chart-rows" | "chevron" | "collapse" | "curve" | "download" | "expand" | "frame" | "gauge" | "map" | "mountain" | "percent" | "play" | "route" | "ruler" | "satellite" | "search" | "settings" | "trash" | "edit" | "check" | "x" | "refresh" | "ski-check";
+export type IconName = "activity" | "archive" | "bluetooth" | "chart-combined" | "chart-rows" | "chevron" | "collapse" | "curve" | "download" | "expand" | "gauge" | "map" | "mountain" | "percent" | "play" | "route" | "ruler" | "satellite" | "search" | "settings" | "trash" | "edit" | "check" | "x" | "refresh" | "reset" | "ski-check";
 
 /** Pojedyncza ścieżka ikony albo ikona złożona z kilku (każda z własną grubością). */
 type IconGlyph = string | Array<{ d: string; width?: number }>;
@@ -14,7 +14,6 @@ const paths: Record<IconName, IconGlyph> = {
   curve: "M3 18Q12 3 21 18",
   download: "M12 3v12m0 0 4-4m-4 4-4-4M4 21h16",
   expand: "M15 3h6v6M9 21H3v-6M14 10l7-7M10 14l-7 7",
-  frame: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 12h.01",
   gauge: "M4.9 19a9 9 0 1 1 14.2 0 M12 12l4-4",
   map: "m9 18-6 3V6l6-3 6 3 6-3v15l-6 3-6-3Zm0-15v15m6-12v15",
   mountain: "m3 20 6-12 3 5 2-3 7 10H3Zm10-5 2-3 3 5",
@@ -30,6 +29,7 @@ const paths: Record<IconName, IconGlyph> = {
   check: "m5 12 4 4L19 6",
   x: "m6 6 12 12M18 6 6 18",
   refresh: "M20 11a8 8 0 0 0-14.9-3M4 5v4h4m-4 2a8 8 0 0 0 14.9 3M20 19v-4h-4",
+  reset: "M3 3v5h5M3.5 8a9 9 0 1 1-.5 4",
   // Dwie równoległe narty z czubkami zawiniętymi do tyłu (w lewo) + mały check
   // (bez kółka) w prawym dolnym rogu, odsunięty od nart.
   "ski-check": [
