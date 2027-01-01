@@ -10,8 +10,11 @@ export const ISCHGL_BOUNDS: [number, number, number, number] = [
 ];
 export const ISCHGL_CENTER: Position = [10.3215, 46.968];
 export const ROUTE_SNAP_RADIUS_M = 100;
+// Parkingi leżą poza trasami (do ~270 m od najbliższej piste), więc tylko dla
+// znaczników parkingów pozwalamy na szerszy snap przy starcie/celu nawigacji.
+export const PARKING_SNAP_RADIUS_M = 350;
 
-// Parkingi przy dolnych stacjach kolejek w Ischgl — znaczniki na mapie.
+// Publiczne parkingi w Ischgl — znaczniki na mapie.
 // Domyślny start nawigacji bez GPS to P1 przy Silvrettabahn.
 export interface Parking {
   id: string;
@@ -22,7 +25,7 @@ export const PARKINGS: Parking[] = [
   { id: "silvretta-p1", name: "Silvrettaparkplatz West P1", coordinates: [10.2865339, 47.0106811] },
   { id: "silvretta-p2", name: "Silvrettaparkplatz Ost P2", coordinates: [10.287682, 47.0118157] },
   { id: "silvrettagarage", name: "Silvrettagarage", coordinates: [10.2877372, 47.0106955] },
-  { id: "fimbabahnweg", name: "Parkplatz Fimbabahnweg", coordinates: [10.2934362, 47.0121031] },
+  { id: "parking-lounge", name: "Parking Lounge", coordinates: [10.29145, 47.01368] },
   { id: "florian-p3", name: "Florianparkplatz P3", coordinates: [10.295301, 47.0149336] },
   { id: "florian-garage", name: "Florian-Garage", coordinates: [10.2949141, 47.0150022] },
 ];

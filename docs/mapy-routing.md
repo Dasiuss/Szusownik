@@ -105,7 +105,7 @@ Konfiguracja referencyjna:
 - mapa żyje między zakładkami: `App` montuje `MapView` przy pierwszym wejściu i potem tylko ukrywa (`visibility: hidden`, bez zmiany rozmiaru), więc powrót nie ładuje jej od nowa i zachowuje kamerę, zaznaczenie i trasę. Ukryta mapa nie nasłuchuje GPS i nie odpytuje pozycji grupy, a po powrocie czyta ślad i pokrycie od nowa. Instancja z nieudanym wczytaniem jest zwalniana przy wyjściu, żeby powrót spróbował ponownie;
 - max pitch `85`, max zoom `19`, terrain exaggeration `0.72`;
 - `ScaleControl` w lewym dolnym rogu; bez klikalnego zoomu i kompasu;
-- sześć znaczników parkingów przy dolnych stacjach kolejek (`32x42`, kolor `#0b3d66`, litera `P`) — patrz §9;
+- sześć znaczników publicznych parkingów w Ischgl (`32x42`, kolor `#0b3d66`, litera `P`) — patrz §9;
 - sky/fog: `#a5d6f5`, `#f0f6fa`, `#e8eef2`;
 - worker MapLibre ładowany z bundla Vite przez `setWorkerUrl`.
 
@@ -538,9 +538,9 @@ Przy braku GPS nawigacja z karty startuje z domyślnego parkingu **P1
 routing zaczyna się przyciskiem i wymaga dwóch kliknięć na mapie.
 Odmowa uprawnień lub brak sygnału GPS nie blokuje mapy ani ręcznego routingu.
 
-Na mapie jest sześć znaczników parkingów przy dolnych stacjach kolejek w Ischgl:
+Na mapie jest sześć znaczników publicznych parkingów w Ischgl:
 Silvrettaparkplatz West P1, Silvrettaparkplatz Ost P2, Silvrettagarage,
-Parkplatz Fimbabahnweg (Fimbabahn), Florianparkplatz P3 i Florian-Garage
+Parking Lounge (centrum, przy Silvretta Therme), Florianparkplatz P3 i Florian-Garage
 (Pardatschgratbahn). Kliknięcie znacznika otwiera kartę parkingu z przyciskiem
 „Nawiguj do parkingu”. Parkingi leżą poza trasami (do ~270 m od najbliższej
 piste), więc dla znaczników parkingów oraz GPS znajdującego się w pobliżu

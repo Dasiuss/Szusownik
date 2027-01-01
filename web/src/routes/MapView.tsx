@@ -23,6 +23,7 @@ import {
   ISCHGL_BOUNDS,
   ISCHGL_CENTER,
   PARKINGS,
+  PARKING_SNAP_RADIUS_M,
   RESORT_SITE,
   loadSkiData,
   type Parking,
@@ -98,9 +99,6 @@ interface MapItem {
 
 type RouteMode = "idle" | "start" | "end";
 
-// Parkingi leżą poza trasami (do ~270 m od najbliższej piste), więc tylko dla
-// znaczników parkingów pozwalamy na szerszy snap przy starcie/celu nawigacji.
-const PARKING_SNAP_RADIUS_M = 350;
 const NAVIGATION_REFRESH_MS = 5000;
 const NAVIGATION_MOVE_THRESHOLD_M = 15;
 const NAVIGATION_ON_ROUTE_M = 25;

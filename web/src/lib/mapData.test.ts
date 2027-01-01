@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { overpassElements } from "../../test/skiArea.ts";
-import { DEFAULT_NAVIGATION_START, ISCHGL_BOUNDS, PARKINGS, loadSkiData, normalizeSkiData } from "./mapData.ts";
+import { readFileSync } from "node:fs";
+import { DEFAULT_NAVIGATION_START, ISCHGL_BOUNDS, PARKINGS, PARKING_SNAP_RADIUS_M, loadSkiData, normalizeSkiData } from "./mapData.ts";
+import { snapToPiste } from "./mapRouting.ts";
 
 const data = normalizeSkiData(overpassElements());
 
@@ -83,11 +85,12 @@ describe("normalizeSkiData", () => {
   });
 });
 
-describe("parkingi przy dolnych stacjach", () => {
+describe("parkingi w Ischgl", () => {
   it("ma sześć parkingów w obszarze mapy i domyślny start z P1", () => {
     expect(PARKINGS).toHaveLength(6);
     expect(new Set(PARKINGS.map((parking) => parking.id)).size).toBe(6);
     expect(PARKINGS[0].name).toBe("Silvrettaparkplatz West P1");
+    expect(PARKINGS.map((parking) => parking.name)).toContain("Parking Lounge");
     expect(DEFAULT_NAVIGATION_START).toEqual(PARKINGS[0].coordinates);
     for (const parking of PARKINGS) {
       const [lon, lat] = parking.coordinates;
@@ -95,6 +98,14 @@ describe("parkingi przy dolnych stacjach", () => {
       expect(lon).toBeLessThanOrEqual(ISCHGL_BOUNDS[2]);
       expect(lat).toBeGreaterThanOrEqual(ISCHGL_BOUNDS[1]);
       expect(lat).toBeLessThanOrEqual(ISCHGL_BOUNDS[3]);
+    }
+  });
+
+  it("z każdego parkingu da się wyznaczyć trasę (snap do piste w promieniu parkingowym)", () => {
+    const snapshot = new URL("../../public/overpass-ischgl.json", import.meta.url);
+    const { lines } = normalizeSkiData(JSON.parse(readFileSync(snapshot, "utf8")).elements);
+    for (const parking of PARKINGS) {
+      expect(snapToPiste(lines, parking.coordinates, undefined, PARKING_SNAP_RADIUS_M), parking.name).not.toBeNull();
     }
   });
 });
