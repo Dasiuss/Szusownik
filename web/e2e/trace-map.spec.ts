@@ -100,3 +100,36 @@ test("mini-mapa śladu w szczegółach zjazdu i w widoku dnia", async ({ page })
   await expect(dayMap).toBeVisible();
   await expect(dayMap.locator("canvas").first()).toBeVisible();
 });
+
+test("mini-mapa ma tę samą orientację co duża mapa, także po jej obróceniu", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.locator(".run-card").first()).toBeVisible();
+  await injectRuns(page, [record("run-trace", `${DAY_KEY}T14:32:00.000Z`, `${DAY_KEY}T14:45:00.000Z`)]);
+
+  const miniBearing = async () => Number((await page.locator(".trace-map").getAttribute("data-bearing")) ?? Number.NaN);
+
+  // Domyślnie południe u góry — dopasowanie do śladu nie może tego wyzerować.
+  await page.goto("./#/zjazd/run-trace");
+  await expect.poll(async () => Math.abs(await miniBearing())).toBe(180);
+
+  // Obrót dużej mapy prawym przyciskiem myszy.
+  await page.goto("./#/mapa");
+  await expect(page.locator(".map-reset-view")).toBeEnabled();
+  const box = (await page.locator(".maplibregl-canvas").first().boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(x + 120, y, { steps: 8 });
+  await page.mouse.up({ button: "right" });
+
+  await page.goto("./#/zjazd/run-trace");
+  await expect.poll(async () => Math.abs(Math.abs(await miniBearing()) - 180)).toBeGreaterThan(20);
+
+  // Reset dużej mapy przywraca też orientację mini-mapy.
+  await page.goto("./#/mapa");
+  await page.locator(".map-reset-view").click();
+  await page.waitForTimeout(1000);
+  await page.goto(`./#/dzien/${DAY_KEY}/calosc`);
+  await expect.poll(async () => Math.abs(await miniBearing())).toBe(180);
+});

@@ -251,10 +251,13 @@ warstwy wyglądały bardziej minimalistycznie.
 
 `web/src/components/TraceMap.tsx` (ładowany przez `React.lazy`, współdzieli chunk
 MapLibre z `MapView`) pokazuje nad wykresami w `RunView` i `DaySummaryView`
-trasy OSM, wyciągi i ślad GPS kolorowany prędkością. Kamera jest płaska i ma
-**stałą orientację** jak duża mapa: `pitch 0`, `maxPitch 0`, obrót wyłączony
-(`dragRotate` + `touchZoomRotate`/`keyboard` bez rotacji), `bearing 180`, ten
-sam wektorowy podkład co duża mapa oraz poziomice w profilu `zoom` (interwał
+trasy OSM, wyciągi i ślad GPS kolorowany prędkością. Kamera jest płaska (`pitch 0`,
+`maxPitch 0`) i ma **tę samą orientację co duża mapa**: domyślnie `bearing 180`,
+a po obróceniu dużej mapy jej bieżący obrót (`web/src/lib/mapOrientation.ts`,
+tylko w pamięci). Sama mini-mapa nie obraca się gestami (`dragRotate` +
+`touchZoomRotate`/`keyboard` bez rotacji). `fitBounds` musi dostać `bearing`
+jawnie — bez niego MapLibre obraca mapę na północ. Mini-mapa ma ten sam
+wektorowy podkład co duża mapa oraz poziomice w profilu `zoom` (interwał
 podwajany przy oddalaniu — inaczej niż w dużej mapie, patrz wyżej), ale bez
 terenu 3D i cieniowania (`dem`/`sky` nie są dodawane). W prawym górnym rogu
 kafelka jest przycisk powiększenia: przełącza

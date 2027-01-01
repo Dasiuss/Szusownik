@@ -3,7 +3,7 @@
 //
 // Ładowana przez `React.lazy` w widokach, żeby MapLibre nie trafiał do głównego
 // bundla (współdzieli chunk z pełnym widokiem mapy). Kamera jest płaska (2D,
-// bez terenu) z włączonym obrotem, jak w dużej mapie.
+// bez terenu), obrócona tak samo jak duża mapa.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
@@ -18,6 +18,7 @@ import {
   type SkiData,
 } from "../lib/mapData.ts";
 import { buildMapStyle } from "../lib/basemapStyle.ts";
+import { getMainMapBearing } from "../lib/mapOrientation.ts";
 import { prepareBasemap } from "../lib/pmtilesSource.ts";
 import { TEXT_CAP_PX, scaledTextPx } from "../lib/textScale.ts";
 import { buildTraceCollection, traceBounds, type TracePoint } from "../lib/traceMap.ts";
@@ -125,8 +126,11 @@ function applyTrace(map: maplibregl.Map, traces: TracePoint[][]): void {
       [bounds[0][0] - pad, bounds[0][1] - pad],
       [bounds[1][0] + pad, bounds[1][1] + pad],
     ],
-    { padding: 26, duration: 0 },
+    // Bez jawnego `bearing` fitBounds obraca mapę na północ.
+    { padding: 26, duration: 0, bearing: getMainMapBearing() },
   );
+  // Faktyczny obrót kamery — do sprawdzenia w e2e.
+  map.getContainer().dataset.bearing = String(map.getBearing());
 }
 
 interface TraceMapProps {
@@ -209,14 +213,14 @@ export default function TraceMap({ traces, highlight, ariaLabel = "Mapa śladu" 
       center: ISCHGL_CENTER,
       zoom: 12,
       pitch: 0,
-      bearing: 180,
+      bearing: getMainMapBearing(),
       maxPitch: 0,
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
       attributionControl: { compact: true },
     });
-    // Stała orientacja jak w dużej mapie (bearing 180) — bez obrotu gestami.
+    // Orientację wyznacza duża mapa — bez obrotu gestami.
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
     mapRef.current = map;

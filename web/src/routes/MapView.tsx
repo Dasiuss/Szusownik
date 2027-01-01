@@ -32,6 +32,7 @@ import {
   type SkiFeature,
 } from "../lib/mapData.ts";
 import { buildMapStyle } from "../lib/basemapStyle.ts";
+import { DEFAULT_MAP_BEARING, setMainMapBearing } from "../lib/mapOrientation.ts";
 import { prepareBasemap } from "../lib/pmtilesSource.ts";
 import { TEXT_CAP_PX, scaledTextPx } from "../lib/textScale.ts";
 import type { Sample } from "../lib/csv.ts";
@@ -349,9 +350,9 @@ function showInitialView(map: maplibregl.Map, data: SkiData, duration: number): 
     coordinates.push(...points);
   }
   const bounds = coordinates.reduce((result, coordinate) => result.extend(coordinate), new maplibregl.LngLatBounds(coordinates[0], coordinates[0]));
-  const camera = map.cameraForBounds(bounds, { padding: 48, maxZoom: 14, bearing: 180 });
+  const camera = map.cameraForBounds(bounds, { padding: 48, maxZoom: 14, bearing: DEFAULT_MAP_BEARING });
   if (!camera || camera.zoom === undefined) return;
-  map.easeTo({ center: camera.center, zoom: camera.zoom + 1, bearing: 180, pitch: 40, duration });
+  map.easeTo({ center: camera.center, zoom: camera.zoom + 1, bearing: DEFAULT_MAP_BEARING, pitch: 40, duration });
 }
 
 type LiveLocations = Pick<ReturnType<typeof useLiveLocations>, "peers" | "error">;
@@ -600,12 +601,14 @@ export default function MapView({ active, onLoadFailed }: { active: boolean; onL
       center: ISCHGL_CENTER,
       zoom: window.matchMedia("(max-width: 768px)").matches ? 13 : 14,
       pitch: 40,
-      // Południe u góry: parkingi w wiosce są na dole, stoki i wyciągi nad nimi.
-      bearing: 180,
+      bearing: DEFAULT_MAP_BEARING,
       maxPitch: 85,
       maxZoom: 19,
     });
     mapRef.current = map;
+    // Mini-mapy śladu przejmują obrót dużej mapy.
+    setMainMapBearing(map.getBearing());
+    map.on("rotate", () => setMainMapBearing(map.getBearing()));
     map.addControl(new maplibregl.ScaleControl(), "bottom-left");
     const parkingMarkers = PARKINGS.map((parking) => {
       const element = document.createElement("div");
