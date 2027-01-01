@@ -243,8 +243,8 @@ porównują z zawartością na dysku — rozjazd wywala test.
 - Demo PWA: `web/public/fixtures/ride.csv` — generowany przez
   `scripts/gen-demo-ride.mjs` (albo `npm run gen:demo` w `web/`) na prawdziwej
   geometrii Ischgl/Samnaun (`scripts/data/demo-ischgl.json`). Test
-  `demoFixture.test.ts` pilnuje, że plik daje 3 zjazdy i dopasowanie tras
-  `4 → 1a`.
+  `demoFixture.test.ts` pilnuje, że plik daje 2 zjazdy (trasy `11` i `7`)
+  oraz że zmiana pliku idzie w parze z podbiciem `DEMO_SEEDED_KEY`.
 - Generatory syntetyczne: `web/test/fixtures.ts` (zjazd, postój, przejazd z `lifts`
   wyciągami — liczba zjazdów znana z góry, `lifts + 1`).
 - Fixture mapy/routingu: `web/test/skiArea.ts` (syntetyczny ośrodek, provider

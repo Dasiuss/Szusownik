@@ -1,73 +1,53 @@
 // Weryfikuje, że demo-fixture (`public/fixtures/ride.csv`) przechodzi przez
 // logikę PWA i daje sensowne zjazdy z dopasowanymi trasami. Fixture jest
 // syntetyczny, ale osadzony na prawdziwej geometrii Ischgl/Samnaun
-// (scripts/data/demo-ischgl.json), więc dopasowanie tras ma co złapać.
+// i dopasowywany do pełnego snapshotu tras, tego samego co w aplikacji.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { accelerationKmhPerS } from "./chartSeries.ts";
 import { parseDeviceCsv } from "./csv.ts";
+import { DEMO_SEEDED_KEY } from "./data.ts";
 import { normalizeSkiData } from "./mapData.ts";
 import { matchRunRoutes } from "./routeMatching.ts";
 import { enrich, splitRuns } from "./runs.ts";
 
 const FIXTURE = fileURLToPath(new URL("../../public/fixtures/ride.csv", import.meta.url));
-const LOOP = fileURLToPath(new URL("../../../scripts/data/demo-ischgl.json", import.meta.url));
-
-interface LoopWay {
-  id: number;
-  ref: string;
-  name: string;
-  difficulty: string;
-  geometry: Array<[number, number]>;
-}
-interface LoopData {
-  descent: LoopWay[];
-}
-
-function loopFeatures() {
-  const data = JSON.parse(readFileSync(LOOP, "utf8")) as LoopData;
-  const elements = data.descent.map((way) => ({
-    type: "way" as const,
-    id: way.id,
-    tags: {
-      "piste:type": "downhill",
-      "piste:difficulty": way.difficulty,
-      "piste:grooming": "classic",
-      ...(way.ref ? { ref: way.ref } : { name: way.name }),
-    },
-    geometry: way.geometry.map(([lon, lat]) => ({ lon, lat })),
-  }));
-  return normalizeSkiData(elements).lines;
-}
+const SKI_SNAPSHOT = fileURLToPath(new URL("../../public/overpass-ischgl.json", import.meta.url));
 
 describe("demo fixture", () => {
   const samples = parseDeviceCsv(readFileSync(FIXTURE, "utf8"));
 
   it("parsuje się i jest posortowany po czasie", () => {
-    expect(samples.length).toBeGreaterThan(2000);
+    expect(samples.length).toBeGreaterThan(1000);
     for (let i = 1; i < samples.length; i += 1) {
       expect(Date.parse(samples[i].t)).toBeGreaterThanOrEqual(Date.parse(samples[i - 1].t));
     }
   });
 
-  it("daje kilka zjazdów w jednym dniu", () => {
+  it("daje dokładnie dwa zjazdy", () => {
     const runs = splitRuns(enrich(samples));
-    expect(runs.length).toBeGreaterThanOrEqual(3);
+    expect(runs).toHaveLength(2);
     // Każdy zjazd obejmuje podejście (wyciąg) + zjazd.
     expect(runs.every((run) => run.distanceM > 1000)).toBe(true);
   });
 
-  it("dopasowuje trasy 4 i 1a do każdego zjazdu", () => {
-    const features = loopFeatures();
-    const runs = splitRuns(enrich(samples));
-    for (const run of runs) {
-      const match = matchRunRoutes(features, run.samples);
-      expect(match.sequence.map((item) => item.label)).toEqual(["4", "1a"]);
-      expect(match.spans.length).toBe(2);
-      expect(match.routeName).toBe("4 → 1a");
-    }
+  it("prowadzi dwiema różnymi trasami, każdą raz: 11, potem 7", () => {
+    const { elements } = JSON.parse(readFileSync(SKI_SNAPSHOT, "utf8"));
+    const features = normalizeSkiData(elements).lines;
+    const names = splitRuns(enrich(samples)).map((run) => matchRunRoutes(features, run.samples).routeName);
+    expect(names).toEqual(["11", "7"]);
+  });
+
+  it("zmiana pliku demo idzie w parze z nowym kluczem seedowania", () => {
+    // Regresja: demo podmieniono z Sölden na Ischgl bez podbicia klucza, więc
+    // zainstalowane aplikacje zostały ze starym przejazdem. Po regeneracji
+    // fixture podbij DEMO_SEEDED_KEY i zaktualizuj oba pola tutaj.
+    const text = readFileSync(FIXTURE, "utf8").replace(/\r\n/g, "\n");
+    const hash = createHash("sha256").update(text).digest("hex").slice(0, 16);
+    expect({ key: DEMO_SEEDED_KEY, hash }).toEqual({ key: "demo-seeded-v7", hash: "155bf7cae7e3a2b9" });
   });
 
   it("ma potwierdzone maksimum (zielone kryteria jakości)", () => {

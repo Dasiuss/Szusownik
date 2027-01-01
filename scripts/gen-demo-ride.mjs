@@ -3,9 +3,8 @@
 //
 // Nie da się nagrać realnego przejazdu, więc budujemy syntetyczny, ale
 // osadzony na PRAWDZIWYCH trasach Ischgl/Samnaun (snapshot OSM w
-// `scripts/data/demo-ischgl.json`). Pętla: wyciąg Pardatschgratbahn (w górę)
-// + zjazd trasami `4` i `1a` (w dół), powtórzona kilka razy — dzięki temu
-// dopasowanie tras w PWA ma co pokazać (sekwencja + „poprzednie przejazdy").
+// `scripts/data/demo-ischgl.json`). Dwa różne zjazdy, każdy raz: wyciąg
+// Flimjochbahn + trasa `11`, potem wyciąg Velillbahn + trasa `7`.
 //
 // Uruchomienie:  node scripts/gen-demo-ride.mjs
 //
@@ -25,8 +24,6 @@ const HEADER =
 
 const BASE_MS = Date.parse("2026-01-15T09:12:00.000Z");
 const LIFT_SPEED_KMH = 18;
-const LAP_VMAX_KMH = [78, 88, 96]; // różne tempo kolejnych zjazdów
-const LAPS = LAP_VMAX_KMH.length;
 
 const R_EARTH = 6371000;
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -127,38 +124,34 @@ function gnssFix() {
 }
 
 const data = JSON.parse(fs.readFileSync(DATA, "utf8"));
-const topElev = data.topElev;
-const bottomElev = data.bottomElev;
 
-// Zjazd: sklej odcinki tras, wysokość interpolowaną w obrębie każdego odcinka.
-const descentNodes = [];
-for (const way of data.descent) {
-  const points = way.geometry.map(([lon, lat]) => ({ lon, lat }));
-  const legs = [0];
-  for (let i = 1; i < points.length; i += 1) legs[i] = legs[i - 1] + metersBetween(points[i - 1], points[i]);
-  const legTotal = legs[legs.length - 1] || 1;
-  points.forEach((point, index) => {
-    const elevation = way.startElev + ((way.endElev - way.startElev) * legs[index]) / legTotal;
-    const previous = descentNodes[descentNodes.length - 1];
-    if (previous && metersBetween(previous, point) < 1) return;
-    descentNodes.push({ ...point, elev: elevation });
-  });
+/** Skleja odcinki w jedną polilinię; wysokość interpolowana w obrębie każdego odcinka. */
+function buildPath(ways) {
+  const nodes = [];
+  for (const way of ways) {
+    const points = way.geometry.map(([lon, lat]) => ({ lon, lat }));
+    const legs = [0];
+    for (let i = 1; i < points.length; i += 1) legs[i] = legs[i - 1] + metersBetween(points[i - 1], points[i]);
+    const legTotal = legs[legs.length - 1] || 1;
+    points.forEach((point, index) => {
+      const elevation = way.startElev + ((way.endElev - way.startElev) * legs[index]) / legTotal;
+      const previous = nodes[nodes.length - 1];
+      if (previous && metersBetween(previous, point) < 1) return;
+      nodes.push({ ...point, elev: elevation });
+    });
+  }
+  return buildPolyline(nodes);
 }
-const descent = buildPolyline(descentNodes);
 
-// Wyciąg: orientuj od dołu do góry, wysokość liniowo bottomElev -> topElev.
-const liftPoints = data.lift.geometry.map(([lon, lat]) => ({ lon, lat }));
-if (metersBetween(liftPoints[0], descentNodes[descentNodes.length - 1]) > metersBetween(liftPoints[liftPoints.length - 1], descentNodes[descentNodes.length - 1])) {
-  liftPoints.reverse();
-}
-const liftLegs = [0];
-for (let i = 1; i < liftPoints.length; i += 1) liftLegs[i] = liftLegs[i - 1] + metersBetween(liftPoints[i - 1], liftPoints[i]);
-const liftTotal = liftLegs[liftLegs.length - 1] || 1;
-const liftNodes = liftPoints.map((point, index) => ({
-  ...point,
-  elev: bottomElev + ((topElev - bottomElev) * liftLegs[index]) / liftTotal,
-}));
-const lift = buildPolyline(liftNodes);
+// Geometria wyciągów w snapshocie idzie od dołu do góry. Zjazd zaczyna się przy
+// górnej stacji, a kończy przy dolnej stacji następnego wyciągu; krótkie
+// dojazdy (do ~120 m) domykamy odcinkiem prostym.
+const laps = data.laps.map((lap) => {
+  const lift = buildPath([lap.lift]);
+  const top = lift.nodes[lift.nodes.length - 1];
+  const descent = buildPolyline([top, ...buildPath(lap.descent).nodes.filter((node) => metersBetween(top, node) >= 1)]);
+  return { ...lap, lift, descent };
+});
 
 const samples = [];
 let timeMs = BASE_MS;
@@ -186,7 +179,7 @@ function emit(node, speed) {
 
 // Krótki postój przed pierwszym wyciągiem (dolina, prędkość ~0).
 for (let i = 0; i < 4; i += 1) {
-  emit(atDistance(lift, 0), 0.4);
+  emit(atDistance(laps[0].lift, 0), 0.4);
   timeMs += 2000;
 }
 
@@ -202,11 +195,11 @@ function ride(poly, speedAt) {
   emit(atDistance(poly, poly.total), speedAt(1));
 }
 
-for (let lap = 0; lap < LAPS; lap += 1) {
-  const phase = lap * 1.7;
+laps.forEach(({ lift, descent, vmaxKmh }, index) => {
+  const phase = index * 1.7;
   ride(lift, () => LIFT_SPEED_KMH);
-  ride(descent, (progress) => descentSpeed(progress, LAP_VMAX_KMH[lap], phase));
-}
+  ride(descent, (progress) => descentSpeed(progress, vmaxKmh, phase));
+});
 
 // Kierunek jazdy z kolejnych pozycji.
 for (let i = 0; i < samples.length; i += 1) {
@@ -239,5 +232,8 @@ fs.writeFileSync(OUTPUT, csv);
 const maxSpeed = Math.max(...samples.map((sample) => sample.speed));
 const durationMin = ((timeMs - BASE_MS) / 60000).toFixed(1);
 console.log(`zapisano ${path.relative(ROOT, OUTPUT)}`);
-console.log(`  pętla: ${Math.round(descent.total)} m zjazdu (${data.descent.map((w) => w.ref || w.name).join(" -> ")}) + ${Math.round(lift.total)} m wyciągu`);
-console.log(`  laps=${LAPS} próbki=${samples.length} czas=${durationMin} min maxSpeed=${maxSpeed} km/h rozmiar=${(csv.length / 1024).toFixed(0)} KB`);
+for (const lap of data.laps.map((source, index) => ({ source, ...laps[index] }))) {
+  const refs = [...new Set(lap.source.descent.map((way) => way.ref || way.name))].join(" -> ");
+  console.log(`  ${lap.source.lift.name}: ${Math.round(lap.lift.total)} m wyciągu + ${Math.round(lap.descent.total)} m zjazdu (${refs})`);
+}
+console.log(`  zjazdy=${laps.length} próbki=${samples.length} czas=${durationMin} min maxSpeed=${maxSpeed} km/h rozmiar=${(csv.length / 1024).toFixed(0)} KB`);

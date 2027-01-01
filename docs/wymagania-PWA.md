@@ -290,18 +290,19 @@ na nagraniach z auta defaulty wystarczą.
 - Fixture `web/public/fixtures/ride.csv` jest **generowany** przez
   `scripts/gen-demo-ride.mjs`: syntetyczny dzień narciarski osadzony na
   prawdziwej geometrii OSM Ischgl/Samnaun (`scripts/data/demo-ischgl.json`,
-  snapshot z Overpass): pętla **Pardatschgratbahn** (wyciąg w górę) + zjazd
-  trasami **`4` → `1a`**, powtórzona 3 razy. Dzięki temu działają i wykresy, i
-  dopasowanie tras (sekwencja + „poprzednie przejazdy”).
+  snapshot z Overpass): dwa różne zjazdy, każdy raz: **Flimjochbahn** + trasa
+  **`11`**, potem **Velillbahn** + trasa **`7`**. Dzięki temu działają i
+  wykresy, i dopasowanie tras.
 - Plik ma poprawny nagłówek i semantykę **CSV v2** (`docs/jakosc-danych.md`).
   Wartości GNSS (satelity, HDOP, wiek pól) są **modelowane**, ale przechodzą
   trzy kryteria jakości, więc demo ma potwierdzone maksimum prędkości.
 - Przy seedowaniu PWA tylko przesuwa timestampy do bieżącego czasu i zapisuje
   plik jako `demo-ride.csv`; nie dopisuje innych pomiarów. Osierocone pliki
   `demo-*` są usuwane.
-- Fixture ma zawierać co najmniej **2 zjazdy** (tu: 3 zjazdy, każdy = wyciąg +
-  zjazd). Zmiana geometrii/trasy: podmień snapshot i uruchom generator
-  (nagłówek i format muszą zostać zgodne z v2).
+- Fixture ma zawierać co najmniej **2 zjazdy** (tu: 2 zjazdy, każdy = wyciąg +
+  zjazd). Zmiana geometrii/trasy: podmień snapshot, uruchom generator
+  (nagłówek i format muszą zostać zgodne z v2) i podbij `DEMO_SEEDED_KEY`, bo
+  bez tego zainstalowane aplikacje zostaną ze starym demem.
 - **Realne nagranie z urządzenia** (używane przez testy jednostkowe) to
   `test data/20260926_181420.csv`; to nie jest demo PWA.
 

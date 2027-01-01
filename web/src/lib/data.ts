@@ -23,7 +23,7 @@ import {
 
 export { localDayKey, runNumbers };
 
-const DEMO_SEEDED_KEY = "demo-seeded-v6";
+export const DEMO_SEEDED_KEY = "demo-seeded-v7";
 const MATERIALIZED_KEY = "materialized-v2";
 const ANALYZED_THROUGH_KEY = "record-analyzed-through-v1";
 const MATCHING_OSM_KEY = "matching-osm-v1";
